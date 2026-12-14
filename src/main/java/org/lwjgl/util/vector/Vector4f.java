@@ -76,6 +76,11 @@ public final class Vector4f extends Vector<Vector4f> implements Serializable, Re
         return new Vector4f();
     }
 
+    @Override
+    protected Vector4f self() {
+        return this;
+    }
+
     /* (non-Javadoc)
      * @see org.lwjgl.util.vector.WritableVector2f#set(float, float)
      */

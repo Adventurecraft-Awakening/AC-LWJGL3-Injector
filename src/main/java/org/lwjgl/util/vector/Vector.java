@@ -55,6 +55,8 @@ public sealed abstract class Vector<T extends Vector<T>>
 
     protected abstract T create();
 
+    protected abstract T self();
+
     /**
      * @return the length of the vector
      */
@@ -88,8 +90,7 @@ public sealed abstract class Vector<T extends Vector<T>>
      * @return this
      */
     public T negate() {
-        //noinspection unchecked
-        return negate((T) this);
+        return negate(this.self());
     }
 
 
@@ -112,8 +113,7 @@ public sealed abstract class Vector<T extends Vector<T>>
      * @return this
      */
     public T normalise() {
-        //noinspection unchecked
-        return normalise((T) this);
+        return normalise(this.self());
     }
 
 
@@ -134,8 +134,7 @@ public sealed abstract class Vector<T extends Vector<T>>
     public abstract T scale(float scale, T dest);
 
     public T scale(float scale) {
-        //noinspection unchecked
-        return scale(scale, (T) this);
+        return scale(scale, this.self());
     }
 
     /**
@@ -152,7 +151,6 @@ public sealed abstract class Vector<T extends Vector<T>>
      * @return this
      */
     public T divide(float scale) {
-        //noinspection unchecked
-        return divide(scale, (T) this);
+        return divide(scale, this.self());
     }
 }

@@ -75,6 +75,11 @@ public final class Vector2f extends Vector<Vector2f> implements Serializable, Re
         return new Vector2f();
     }
 
+    @Override
+    protected Vector2f self() {
+        return this;
+    }
+
     /* (non-Javadoc)
      * @see org.lwjgl.util.vector.WritableVector2f#set(float, float)
      */
