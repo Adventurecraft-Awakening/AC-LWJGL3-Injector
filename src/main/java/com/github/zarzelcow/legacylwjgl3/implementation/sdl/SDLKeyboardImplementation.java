@@ -18,7 +18,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
     private long windowHandle;
 
     private final byte[] key_down_buffer = new byte[Keyboard.KEYBOARD_SIZE];
-    private final EventQueue event_queue = new EventQueue(Keyboard.EVENT_SIZE);
+    private final EventQueue event_queue = new EventQueue("Keyboard", Keyboard.EVENT_SIZE);
 
     private final ByteBuffer tmp_event = ByteBuffer.allocate(Keyboard.EVENT_SIZE);
 

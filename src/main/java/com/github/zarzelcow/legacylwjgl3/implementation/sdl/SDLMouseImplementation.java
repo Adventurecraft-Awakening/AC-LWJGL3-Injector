@@ -23,7 +23,7 @@ public class SDLMouseImplementation implements MouseImplementation {
     private long windowHandle;
     private boolean grabbed;
 
-    private final EventQueue event_queue = new EventQueue(Mouse.EVENT_SIZE);
+    private final EventQueue event_queue = new EventQueue("Mouse", Mouse.EVENT_SIZE);
 
     private final ByteBuffer tmp_event = ByteBuffer.allocate(Mouse.EVENT_SIZE);
 
