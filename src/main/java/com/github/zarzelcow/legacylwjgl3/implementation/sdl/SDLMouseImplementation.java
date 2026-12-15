@@ -17,8 +17,15 @@ import static org.lwjgl.sdl.SDLHints.*;
 import static org.lwjgl.sdl.SDLMouse.*;
 
 public class SDLMouseImplementation implements MouseImplementation {
-    /** The count the GLFW backend reported (GLFW_MOUSE_BUTTON_LAST + 1). */
+    /**
+     * The count the GLFW backend reported (GLFW_MOUSE_BUTTON_LAST + 1).
+     */
     private static final int BUTTON_COUNT = 8;
+
+    /**
+     * Longest span of motion merged into one event, using event timestamps.
+     */
+    private static final long MAX_MERGE_NANOS = 50_000;
 
     private long windowHandle;
     private boolean grabbed;
@@ -32,10 +39,29 @@ public class SDLMouseImplementation implements MouseImplementation {
     private int accum_dx;
     private int accum_dy;
     private int accum_dz;
-    /** Sub-pixel remainder of SDL's relative motion, carried into the next event. */
+    /**
+     * Sub-pixel remainder of SDL's relative motion, carried into the next event.
+     */
     private float rel_x;
     private float rel_y;
     private final byte[] button_states = new byte[BUTTON_COUNT];
+
+    /**
+     * Motion not queued yet. A high-poll-rate mouse sends thousands of motion events a second,
+     * which would overflow the event queue and push out clicks; motion is merged into one event
+     * instead, queued before the next button or wheel event or when the game reads events.
+     */
+    private boolean motion_pending;
+    /**
+     * Grabbed: motion summed since the last queued event. Not grabbed, last_x/last_y is used.
+     */
+    private int pending_dx;
+    private int pending_dy;
+    private long pending_nanos;
+    /**
+     * SDL timestamp of the first motion in the pending event.
+     */
+    private long pending_start_timestamp;
 
     @Override
     public void createMouse() {
@@ -83,9 +109,15 @@ public class SDLMouseImplementation implements MouseImplementation {
     }
 
     private void handleMotion(SDL_MouseMotionEvent motion) {
-        // LWJGL's y axis points up, SDL's down.
+        // Timestamp says when the motion happened.
+        long timestamp = motion.timestamp();
+        if (motion_pending && timestamp - pending_start_timestamp >= MAX_MERGE_NANOS) {
+            flushMotion();
+        }
+        // LWJGL y-axis points up, SDL down.
         int x = (int) motion.x();
         int y = Display.getHeight() - 1 - (int) motion.y();
+
         long nanos = System.nanoTime();
         if (grabbed) {
             rel_x += motion.xrel();
@@ -97,16 +129,20 @@ public class SDLMouseImplementation implements MouseImplementation {
             if (dx != 0 || dy != 0) {
                 accum_dx += dx;
                 accum_dy += dy;
-                putMouseEventWithCoords((byte) -1, (byte) 0, dx, dy, 0, nanos);
+                pending_dx += dx;
+                pending_dy += dy;
+                startOrExtendMotion(timestamp, nanos);
             }
         } else if (x != last_x || y != last_y) {
-            putMouseEventWithCoords((byte) -1, (byte) 0, x, y, 0, nanos);
+            startOrExtendMotion(timestamp, nanos);
         }
         last_x = x;
         last_y = y;
     }
 
-    /** SDL numbers buttons 1 = left, 2 = middle, 3 = right; LWJGL (like GLFW) 0 = left, 1 = right, 2 = middle. */
+    /**
+     * SDL numbers buttons from one, LWJGL (and GLFW) start at zero.
+     */
     private static int translateButton(int sdlButton) {
         return switch (sdlButton) {
             case SDL_BUTTON_LEFT -> 0;
@@ -116,7 +152,29 @@ public class SDLMouseImplementation implements MouseImplementation {
         };
     }
 
+    private void startOrExtendMotion(long timestamp, long nanos) {
+        if (!motion_pending) {
+            motion_pending = true;
+            pending_start_timestamp = timestamp;
+        }
+        pending_nanos = nanos;
+    }
+
+    private void flushMotion() {
+        if (!motion_pending) {
+            return;
+        }
+        motion_pending = false;
+        if (grabbed) {
+            putMouseEventWithCoords((byte) -1, (byte) 0, pending_dx, pending_dy, 0, pending_nanos);
+            pending_dx = pending_dy = 0;
+        } else {
+            putMouseEventWithCoords((byte) -1, (byte) 0, last_x, last_y, 0, pending_nanos);
+        }
+    }
+
     private void putMouseEvent(byte button, byte state, int dz, long nanos) {
+        flushMotion(); // keep motion before the click or scroll that followed it
         if (grabbed)
             putMouseEventWithCoords(button, state, 0, 0, dz, nanos);
         else
@@ -134,6 +192,8 @@ public class SDLMouseImplementation implements MouseImplementation {
         this.event_queue.clearEvents();
         accum_dx = accum_dy = 0;
         rel_x = rel_y = 0;
+        motion_pending = false;
+        pending_dx = pending_dy = 0;
     }
 
     @Override
@@ -153,6 +213,7 @@ public class SDLMouseImplementation implements MouseImplementation {
 
     @Override
     public void readMouse(ByteBuffer readBuffer) {
+        flushMotion();
         event_queue.copyEvents(readBuffer);
     }
 
