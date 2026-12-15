@@ -1,14 +1,30 @@
 package org.lwjgl.util;
 
+import com.sun.management.HotSpotDiagnosticMXBean;
+
+import java.lang.management.ManagementFactory;
+
 public final class FastMath {
 
-    public static final boolean USE_FMA;
+    public static final boolean USE_FMA = detectFma();
 
     public static float clamp(float value, float min, float max) {
         return Math.min(max, Math.max(value, min));
     }
 
+    public static double clamp(double value, double min, double max) {
+        return Math.min(max, Math.max(value, min));
+    }
+
     public static float mulAdd(float a, float b, float c) {
+        if (USE_FMA) {
+            return Math.fma(a, b, c);
+        } else {
+            return a * b + c;
+        }
+    }
+
+    public static double mulAdd(double a, double b, double c) {
         if (USE_FMA) {
             return Math.fma(a, b, c);
         } else {
@@ -24,7 +40,23 @@ public final class FastMath {
         }
     }
 
+    public static double mulSub(double a, double b, double c) {
+        if (USE_FMA) {
+            return Math.fma(a, b, -c);
+        } else {
+            return a * b - c;
+        }
+    }
+
     public static float negMulAdd(float a, float b, float c) {
+        if (USE_FMA) {
+            return Math.fma(-a, b, c);
+        } else {
+            return -(a * b) + c;
+        }
+    }
+
+    public static double negMulAdd(double a, double b, double c) {
         if (USE_FMA) {
             return Math.fma(-a, b, c);
         } else {
@@ -40,45 +72,78 @@ public final class FastMath {
         }
     }
 
-    static {
-        float[] v = new float[1024 * 16];
+    public static double negMulSub(double a, double b, double c) {
+        if (USE_FMA) {
+            return Math.fma(-a, b, -c);
+        } else {
+            return -(a * b) - c;
+        }
+    }
 
-        final int sampleCount = 1024;
-        int fastSamples = 0;
-        for (int j = 0; j < sampleCount; j++) {
-            v[0] = 2.0f;
-            v[1] = 2.0f;
-            v[2] = 2.0f;
-            var fmaStart = System.nanoTime();
-            benchFma(v);
-            var fmaDuration = System.nanoTime() - fmaStart;
+    private static boolean detectFma() {
+        Boolean flag = readUseFmaFlag();
+        if (flag != null) {
+            return flag;
+        }
+        // FMA is part of the base AArch64 floating-point instruction set.
+        if ("aarch64".equals(System.getProperty("os.arch"))) {
+            return true;
+        }
+        return benchFmaAndScalar();
+    }
 
-            v[0] = 2.0f;
-            v[1] = 2.0f;
-            v[2] = 2.0f;
-            var scalarStart = System.nanoTime();
-            benchScalar(v);
-            var scalarDuration = System.nanoTime() - scalarStart;
+    private static Boolean readUseFmaFlag() {
+        try {
+            var bean = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
+            return Boolean.parseBoolean(bean.getVMOption("UseFMA").getValue());
+        } catch (IllegalArgumentException | LinkageError | SecurityException e) {
+            // Expected on non-HotSpot VMs, or runtimes without `jdk.management`.
+            return null;
+        }
+    }
 
-            // Only count samples after some warmup.
-            if (j > (sampleCount / 2)) {
-                if (fmaDuration < scalarDuration) {
-                    fastSamples++;
-                }
+    /**
+     * Detect software fallback of `Math.fma` by timing against a dependent mul-add:
+     * Hardware FMA costs about a mul-add, so only a large slowdown counts.
+     * The fastest of several runs filters out noise.
+     */
+    private static boolean benchFmaAndScalar() {
+        final int chainLength = 4096;
+        long fmaMin = Long.MAX_VALUE;
+        long scalarMin = Long.MAX_VALUE;
+        for (int j = 0; j < 64; j++) {
+            long start = System.nanoTime();
+            float fmaResult = chainFma(1.0f + j, chainLength);
+            fmaMin = Math.min(fmaMin, System.nanoTime() - start);
+
+            start = System.nanoTime();
+            float mulAddResult = chainMulAdd(1.0f + j, chainLength);
+            scalarMin = Math.min(scalarMin, System.nanoTime() - start);
+
+            // Reading the results keeps the chains alive;
+            // a wrong result means `Math.fma` can't be trusted.
+            if (fmaResult != 2.0f || mulAddResult != 2.0f) {
+                return false;
             }
         }
-        USE_FMA = fastSamples > (sampleCount / 2);
+        // Hardware FMA is ~1.1x the cost of mul-add even when interpreted;
+        // software fallback is >30x slower in every tier.
+        return fmaMin < 2 * scalarMin;
     }
 
-    private static void benchFma(float[] v) {
-        for (int i = 2; i < v.length; i++) {
-            v[i] = Math.fma(v[i], v[i - 1], v[i - 2]);
+    // x converges to 2 and stays finite, to avoid a
+    // fast-path for infinities in software fallback.
+    private static float chainFma(float x, int n) {
+        for (int i = 0; i < n; i++) {
+            x = Math.fma(x, 0.5f, 1.0f);
         }
+        return x;
     }
 
-    private static void benchScalar(float[] v) {
-        for (int i = 2; i < v.length; i++) {
-            v[i] = (v[i] * v[i - 1]) + v[i - 2];
+    private static float chainMulAdd(float x, int n) {
+        for (int i = 0; i < n; i++) {
+            x = x * 0.5f + 1.0f;
         }
+        return x;
     }
 }
