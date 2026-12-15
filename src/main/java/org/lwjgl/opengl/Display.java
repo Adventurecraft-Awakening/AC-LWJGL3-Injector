@@ -1,6 +1,7 @@
 package org.lwjgl.opengl;
 
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.HashSet;
 
 import javax.annotation.Nullable;
@@ -21,6 +22,16 @@ import static org.lwjgl.sdl.SDLSurface.*;
 import static org.lwjgl.sdl.SDLVideo.*;
 
 public class Display {
+
+    /**
+     * Gives the window a high-density framebuffer (Retina): sizes the game sees, from getWidth,
+     * getHeight, display modes and Mouse, are then in pixels instead of points. LWJGL 2.9 had the
+     * same property, but reported points and left the scaling to the game.
+     */
+    private static final boolean high_dpi = getPrivilegedBoolean("org.lwjgl.opengl.Display.enableHighDPI");
+
+    /** Pixels per point of the window; 1 unless high_dpi. */
+    private static float pixel_scale = 1;
 
     private static final DisplayMode desktop_mode;
 
@@ -76,7 +87,7 @@ public class Display {
         // SDL owns the returned mode (SDL_DisplayMode const *): it must not be freed.
         SDL_DisplayMode mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
         try {
-            desktop_mode = new DisplayMode(SDLUtil.throwIfNull(mode));
+            desktop_mode = new DisplayMode(SDLUtil.throwIfNull(mode), high_dpi);
         } catch (SDLException e) {
             throw new RuntimeException(e);
         }
@@ -190,6 +201,9 @@ public class Display {
 
         // Hidden until createWindow() has configured it (GLFW_VISIBLE = false).
         long flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
+        if (high_dpi) {
+            flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        }
 
         setGLAttribute(SDL_GL_ALPHA_SIZE, pixelFormat.getAlphaBits());
         setGLAttribute(SDL_GL_ACCUM_ALPHA_SIZE, pixelFormat.getAccumulationAlpha());
@@ -206,7 +220,7 @@ public class Display {
         // GLFW_REFRESH_RATE has no equivalent here: SDL takes the refresh rate from
         // fullscreen mode (SDL_SetWindowFullscreenMode), which belongs in createWindow().
 
-        windowHandle = SDL_CreateWindow(title, current_mode.getWidth(), current_mode.getHeight(), flags);
+        windowHandle = SDL_CreateWindow(title, current_mode.getPointWidth(), current_mode.getPointHeight(), flags);
         if (windowHandle == MemoryUtil.NULL) {
             throw new LWJGLException("Display could not be created: " + SDL_GetError());
         }
@@ -293,13 +307,13 @@ public class Display {
                 // Desktop fullscreen: no mode switch, so the screen keeps its resolution and density.
                 require(SDL_SetWindowFullscreenMode(windowHandle, null));
             } else {
-                // Exclusive fullscreen at the mode closest to the requested one. Sizes here are in
-                // points (the window has no high-density framebuffer), so high-density modes must
-                // be included: on a Retina display they are the ones that match in points.
+                // Exclusive fullscreen at the mode closest to the requested one. SDL matches sizes
+                // in points, so high-density modes must be included: on a Retina display they are
+                // the ones that match in points.
                 try (MemoryStack stack = MemoryStack.stackPush()) {
                     SDL_DisplayMode closest = SDL_DisplayMode.calloc(stack);
                     require(SDL_GetClosestFullscreenDisplayMode(SDL_GetPrimaryDisplay(),
-                        current_mode.getWidth(), current_mode.getHeight(), current_mode.getFrequency(), true, closest));
+                        current_mode.getPointWidth(), current_mode.getPointHeight(), current_mode.getFrequency(), true, closest));
                     require(SDL_SetWindowFullscreenMode(windowHandle, closest));
                 }
             }
@@ -313,9 +327,18 @@ public class Display {
                 LWJGLUtil.LOGGER.log(System.Logger.Level.WARNING, "SDL_SyncWindow timed out");
             }
             warnIfFailed(SDL_SetWindowBordered(windowHandle, !isFullscreen()));
-            warnIfFailed(SDL_SetWindowSize(windowHandle, current_mode.getWidth(), current_mode.getHeight()));
+            warnIfFailed(SDL_SetWindowSize(windowHandle, current_mode.getPointWidth(), current_mode.getPointHeight()));
             // Wayland does not let windows position themselves.
             warnIfFailed(SDL_SetWindowPosition(windowHandle, getWindowX(), getWindowY()));
+        }
+
+        if (high_dpi) {
+            // The mode's size in pixels is only a guess (a user-made mode is in points); ask SDL
+            // once the window has its size. Later changes arrive as PIXEL_SIZE_CHANGED events.
+            if (!SDL_SyncWindow(windowHandle)) {
+                LWJGLUtil.LOGGER.log(System.Logger.Level.WARNING, "SDL_SyncWindow timed out");
+            }
+            updatePixelSize();
         }
 
         // create general callbacks
@@ -397,7 +420,7 @@ public class Display {
             var modes = new HashSet<DisplayMode>(videoModes.limit());
             for (int i = 0; i < videoModes.limit(); i++) {
                 var mode = SDL_DisplayMode.create(videoModes.get(i));
-                modes.add(new DisplayMode(mode));
+                modes.add(new DisplayMode(mode, high_dpi));
             }
             return modes.toArray(new DisplayMode[0]);
         } finally {
@@ -442,8 +465,40 @@ public class Display {
 
     private static void handleWindowEvent(SDL_WindowEvent event) {
         switch (event.type()) {
-            case SDLEvents.SDL_EVENT_WINDOW_RESIZED -> resizeCallback(event.data1(), event.data2());
+            // RESIZED is in points, PIXEL_SIZE_CHANGED in pixels (also sent when the window moves
+            // to a display of another density); report whichever matches getWidth/getHeight.
+            case SDLEvents.SDL_EVENT_WINDOW_RESIZED -> {
+                if (!high_dpi) {
+                    resizeCallback(event.data1(), event.data2());
+                }
+            }
+            case SDLEvents.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED -> {
+                if (high_dpi) {
+                    updatePixelScale();
+                    resizeCallback(event.data1(), event.data2());
+                }
+            }
             case SDLEvents.SDL_EVENT_WINDOW_CLOSE_REQUESTED -> close_requested = true;
+        }
+    }
+
+    private static void updatePixelSize() {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer w = stack.mallocInt(1);
+            IntBuffer h = stack.mallocInt(1);
+            if (warnIfFailed(SDL_GetWindowSizeInPixels(windowHandle, w, h))) {
+                width = w.get(0);
+                height = h.get(0);
+            }
+        }
+        updatePixelScale();
+    }
+
+    private static void updatePixelScale() {
+        float scale = SDL_GetWindowPixelDensity(windowHandle);
+        // SDL returns 0 on failure; keep the last known scale then.
+        if (warnIfFailed(scale > 0)) {
+            pixel_scale = scale;
         }
     }
 
@@ -550,7 +605,7 @@ public class Display {
         if (!isFullscreen()) {
             // if no display location set, center window
             if (x == -1) {
-                return Math.max(0, (desktop_mode.getWidth() - current_mode.getWidth()) / 2);
+                return Math.max(0, (desktop_mode.getPointWidth() - current_mode.getPointWidth()) / 2);
             } else {
                 return x;
             }
@@ -563,7 +618,7 @@ public class Display {
         if (!isFullscreen()) {
             // if no display location set, center window
             if (y == -1) {
-                return Math.max(0, (desktop_mode.getHeight() - current_mode.getHeight()) / 2);
+                return Math.max(0, (desktop_mode.getPointHeight() - current_mode.getPointHeight()) / 2);
             } else {
                 return y;
             }
@@ -608,6 +663,15 @@ public class Display {
 
     public static boolean wasResized() {
         return window_resized;
+    }
+
+    /**
+     * Pixels per point of the window: 2 on a typical Retina display when
+     * {@code org.lwjgl.opengl.Display.enableHighDPI} is set, otherwise 1. getWidth, getHeight and
+     * Mouse positions are already in pixels; this is for converting to the OS's point units.
+     */
+    public static float getPixelScaleFactor() {
+        return pixel_scale;
     }
 
     public static long getHandle() {

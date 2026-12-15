@@ -57,6 +57,12 @@ public final class DisplayMode {
      * If true, this instance can be used for fullscreen modes
      */
     private final boolean fullscreen;
+    /**
+     * Pixels per point: SDL sizes windows in points, the game sees pixels. 1 for modes the game
+     * creates, so their sizes are taken as points; the display's density for modes from SDL
+     * when high-DPI is enabled, so their sizes are in pixels.
+     */
+    private final float density;
 
     /**
      * Construct a display mode. DisplayModes constructed through the
@@ -69,25 +75,41 @@ public final class DisplayMode {
      * @see Display
      */
     public DisplayMode(int width, int height) {
-        this(width, height, 0, 0, false);
+        this(width, height, 0, 0, false, 1);
     }
 
     DisplayMode(int width, int height, int bpp, int freq) {
-        this(width, height, bpp, freq, true);
+        this(width, height, bpp, freq, true, 1);
     }
 
-    DisplayMode(SDL_DisplayMode mode) throws SDLException {
+    /**
+     * @param highDPI report the mode's size in pixels (its points times its pixel density)
+     */
+    DisplayMode(SDL_DisplayMode mode, boolean highDPI) throws SDLException {
         var format = SDLUtil.throwIfNull(SDLPixels.SDL_GetPixelFormatDetails(mode.format()));
+        float density = highDPI ? mode.pixel_density() : 1;
         // TODO: expose precise refresh rate, and more in general from SDL_DisplayMode
-        this(mode.w(), mode.h(), format.bits_per_pixel(), Math.round(mode.refresh_rate()));
+        this(Math.round(mode.w() * density), Math.round(mode.h() * density),
+            format.bits_per_pixel(), Math.round(mode.refresh_rate()), true, density);
     }
 
-    private DisplayMode(int width, int height, int bpp, int freq, boolean fullscreen) {
+    private DisplayMode(int width, int height, int bpp, int freq, boolean fullscreen, float density) {
         this.width = width;
         this.height = height;
         this.bpp = bpp;
         this.freq = freq;
         this.fullscreen = fullscreen;
+        this.density = density;
+    }
+
+    /** Width in points, the unit SDL sizes windows in. */
+    int getPointWidth() {
+        return Math.round(width / density);
+    }
+
+    /** Height in points, the unit SDL sizes windows in. */
+    int getPointHeight() {
+        return Math.round(height / density);
     }
 
     /**
@@ -126,7 +148,8 @@ public final class DisplayMode {
         return dm.width == width
             && dm.height == height
             && dm.bpp == bpp
-            && dm.freq == freq;
+            && dm.freq == freq
+            && dm.density == density;
     }
 
     /**
@@ -135,7 +158,7 @@ public final class DisplayMode {
      * @see java.lang.Object#hashCode()
      */
     public int hashCode() {
-        return width ^ height ^ freq ^ bpp;
+        return width ^ height ^ freq ^ bpp ^ Float.hashCode(density);
     }
 
     /**
@@ -151,6 +174,7 @@ public final class DisplayMode {
             bpp +
             " @" +
             freq +
-            "Hz";
+            "Hz" +
+            (density != 1 ? " (" + density + "x)" : "");
     }
 }

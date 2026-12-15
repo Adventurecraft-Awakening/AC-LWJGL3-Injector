@@ -121,9 +121,11 @@ public class SDLMouseImplementation implements MouseImplementation {
         if (motion_pending && timestamp - pending_start_timestamp >= MAX_MERGE_NANOS) {
             flushMotion();
         }
-        // LWJGL y-axis points up, SDL down.
-        float x = motion.x();
-        float y = Display.getHeight() - motion.y();
+        // SDL reports points; LWJGL uses pixels, with the y-axis pointing up.
+        // Deltas stay unscaled, so mouse-look speed does not depend on the display's density.
+        float scale = Display.getPixelScaleFactor();
+        float x = motion.x() * scale;
+        float y = Display.getHeight() - motion.y() * scale;
         float dx = motion.xrel();
         float dy = -motion.yrel();
 
@@ -218,7 +220,8 @@ public class SDLMouseImplementation implements MouseImplementation {
         this.last_y = y + 0.5f;
         // In relative mode SDL only records the position, and moves the cursor there
         // when relative mode ends (Mouse.setGrabbed relies on that when ungrabbing).
-        SDL_WarpMouseInWindow(this.windowHandle, last_x, Display.getHeight() - last_y);
+        float scale = Display.getPixelScaleFactor();
+        SDL_WarpMouseInWindow(this.windowHandle, last_x / scale, (Display.getHeight() - last_y) / scale);
     }
 
     @Override
