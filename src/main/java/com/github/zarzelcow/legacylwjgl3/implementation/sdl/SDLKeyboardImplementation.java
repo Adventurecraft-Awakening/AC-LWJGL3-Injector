@@ -26,16 +26,13 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
     public void createKeyboard() {
         this.windowHandle = Display.getHandle();
         // SDL only sends SDL_EVENT_TEXT_INPUT (GLFW's char callback) while text input is on.
-        if (!SDL_StartTextInput(this.windowHandle)) {
-            SDLUtil.throwCurrent();
-        }
+        // Without it keys still work, only typed characters are missing, so this is not fatal.
+        SDLUtil.warnIfFailed(SDL_StartTextInput(this.windowHandle), "SDL_StartTextInput");
     }
 
     @Override
     public void destroyKeyboard() {
-        if (!SDL_StopTextInput(this.windowHandle)) {
-            SDLUtil.throwCurrent();
-        }
+        SDLUtil.warnIfFailed(SDL_StopTextInput(this.windowHandle), "SDL_StopTextInput");
     }
 
     @Override
