@@ -43,7 +43,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
                 int key = translateScancode(keyEvent.scancode());
                 byte state = keyEvent.down() ? (byte) 1 : (byte) 0;
                 this.key_down_buffer[key] = state;
-                putKeyboardEvent(key, state, 0, System.nanoTime(), keyEvent.repeat());
+                putKeyboardEvent(key, state, 0, keyEvent.timestamp(), keyEvent.repeat());
             }
             case SDL_EVENT_TEXT_INPUT -> {
                 ByteBuffer text = event.text().text();
@@ -51,7 +51,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
                 if (text == null) {
                     return;
                 }
-                long nanos = System.nanoTime();
+                long nanos = event.text().timestamp();
                 while (text.hasRemaining()) {
                     int ch = readCodePoint(text);
                     // if the keycode is 0 minecraft instead uses the character code as the key pressed,

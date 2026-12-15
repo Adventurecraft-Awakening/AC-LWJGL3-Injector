@@ -8,6 +8,7 @@ import org.lwjgl.opengl.EventQueue;
 import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.sdl.SDL_MouseButtonEvent;
 import org.lwjgl.sdl.SDL_MouseMotionEvent;
+import org.lwjgl.sdl.SDL_MouseWheelEvent;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
@@ -58,6 +59,9 @@ public class SDLMouseImplementation implements MouseImplementation {
      */
     private float pending_dx;
     private float pending_dy;
+    /**
+     * SDL timestamp of the latest motion in the pending event; the event's time.
+     */
     private long pending_nanos;
     /**
      * SDL timestamp of the first motion in the pending event.
@@ -90,7 +94,7 @@ public class SDLMouseImplementation implements MouseImplementation {
                 SDL_MouseButtonEvent buttonEvent = event.button();
                 int button = translateButton(Byte.toUnsignedInt(buttonEvent.button()));
                 byte state = buttonEvent.down() ? (byte) 1 : (byte) 0;
-                putMouseEvent((byte) button, state, 0, System.nanoTime());
+                putMouseEvent((byte) button, state, 0, buttonEvent.timestamp());
                 if (button < button_states.length) {
                     button_states[button] = state;
                 }
@@ -99,10 +103,11 @@ public class SDLMouseImplementation implements MouseImplementation {
             case SDL_EVENT_MOUSE_WHEEL -> {
                 // Fractional on trackpads; Mouse adds it up into whole steps for the int API,
                 // the same way SDL computes integer_y.
-                float dz = event.wheel().y();
+                SDL_MouseWheelEvent wheelEvent = event.wheel();
+                float dz = wheelEvent.y();
                 if (dz != 0) {
                     accum_dz += dz;
-                    putMouseEvent((byte) -1, (byte) 0, dz, System.nanoTime());
+                    putMouseEvent((byte) -1, (byte) 0, dz, wheelEvent.timestamp());
                 }
             }
             default -> {
@@ -127,7 +132,7 @@ public class SDLMouseImplementation implements MouseImplementation {
             accum_dy += dy;
             pending_dx += dx;
             pending_dy += dy;
-            startOrExtendMotion(timestamp, System.nanoTime());
+            startOrExtendMotion(timestamp);
         }
         last_x = x;
         last_y = y;
@@ -145,12 +150,12 @@ public class SDLMouseImplementation implements MouseImplementation {
         };
     }
 
-    private void startOrExtendMotion(long timestamp, long nanos) {
+    private void startOrExtendMotion(long timestamp) {
         if (!motion_pending) {
             motion_pending = true;
             pending_start_timestamp = timestamp;
         }
-        pending_nanos = nanos;
+        pending_nanos = timestamp;
     }
 
     private void flushMotion() {

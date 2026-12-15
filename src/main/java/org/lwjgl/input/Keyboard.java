@@ -364,8 +364,9 @@ public class Keyboard {
     /**
      * Gets the time in nanoseconds of the current event.
      * Only useful for relative comparisons with other
-     * Keyboard events, as the absolute time has no defined
-     * origin.
+     * Keyboard events, as the absolute time has no defined origin.
+     *
+     * @implNote This is the SDL timestamp of when OS received the input.
      * @return The time in nanoseconds of the current event
      */
     public static long getEventNanoseconds() {
