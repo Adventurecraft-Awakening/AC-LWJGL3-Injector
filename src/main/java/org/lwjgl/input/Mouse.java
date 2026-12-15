@@ -137,7 +137,7 @@ public class Mouse {
     private static int			last_event_raw_y;
 
     /** Buffer size in events */
-    private static final int	BUFFER_SIZE									= 50;
+    private static final int	BUFFER_SIZE									= 128;
 
     private static boolean		isGrabbed;
 
