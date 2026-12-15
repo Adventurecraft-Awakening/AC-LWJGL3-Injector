@@ -1,7 +1,7 @@
 package com.github.zarzelcow.legacylwjgl3.implementation.input;
 
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
+import java.nio.FloatBuffer;
 
 import org.lwjgl.opengl.InputImplementation;
 import org.lwjgl.sdl.SDL_Event;
@@ -63,7 +63,7 @@ public class CombinedInputImplementation implements InputImplementation {
     }
 
     @Override
-    public void pollMouse(IntBuffer coord_buffer, ByteBuffer buttons_buffer) {
+    public void pollMouse(FloatBuffer coord_buffer, ByteBuffer buttons_buffer) {
         mouseImpl.pollMouse(coord_buffer, buttons_buffer);
     }
 
