@@ -42,7 +42,7 @@ import java.nio.ByteBuffer;
  * @author elias_naur
  */
 public class EventQueue {
-    private static final int QUEUE_SIZE = 200;
+    private static final int QUEUE_SIZE = 256;
 
     private final String name;
 
