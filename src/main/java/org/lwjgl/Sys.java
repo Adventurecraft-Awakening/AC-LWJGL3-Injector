@@ -31,10 +31,8 @@
  */
 package org.lwjgl;
 
-import java.awt.*;
-import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
+import org.lwjgl.sdl.SDLError;
+import org.lwjgl.sdl.SDLMisc;
 
 /**
  * Created by gudenau on 5/30/2017.
@@ -86,12 +84,26 @@ public class Sys {
     public static void initialize() {
     }
 
+
+    /**
+     * @return false when the URL could not be opened.
+     * */
     public static boolean openURL(String url) {
-        try {
-            Desktop.getDesktop().browse(new URI(url));
+        if (SDLMisc.SDL_OpenURL(url)) {
             return true;
-        } catch (IOException | URISyntaxException | UnsupportedOperationException e) {
-            return false;
+        }
+        LWJGLUtil.LOGGER.log(System.Logger.Level.WARNING, "Failed to open URL '{0}': {1}", url, SDLError.SDL_GetError());
+        return false;
+    }
+
+    /**
+     * Like {@link #openURL(String)}, but reports failure with a reason.
+     *
+     * @throws LWJGLException if the URL could not be opened
+     */
+    public static void openUrlOrThrow(String url) throws LWJGLException {
+        if (!SDLMisc.SDL_OpenURL(url)) {
+            throw new LWJGLException("Failed to open URL '%s': %s".formatted(url, SDLError.SDL_GetError()));
         }
     }
 }
