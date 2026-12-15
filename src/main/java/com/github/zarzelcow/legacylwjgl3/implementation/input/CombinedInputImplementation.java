@@ -45,6 +45,21 @@ public class CombinedInputImplementation implements InputImplementation {
         keyboardImpl.handleKeyboardEvent(event);
     }
 
+    @Override
+    public void setTextInputActive(boolean active) {
+        keyboardImpl.setTextInputActive(active);
+    }
+
+    @Override
+    public boolean isTextInputActive() {
+        return keyboardImpl.isTextInputActive();
+    }
+
+    @Override
+    public void setTextInputArea(int x, int y, int width, int height, int cursor) {
+        keyboardImpl.setTextInputArea(x, y, width, height, cursor);
+    }
+
     // ~~~~~ MOUSE ~~~~~
     
     @Override

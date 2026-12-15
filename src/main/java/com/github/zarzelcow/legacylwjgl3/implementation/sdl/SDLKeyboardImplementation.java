@@ -7,6 +7,8 @@ import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.EventQueue;
 import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.sdl.SDL_KeyboardEvent;
+import org.lwjgl.sdl.SDL_Rect;
+import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
 
@@ -17,6 +19,9 @@ import static org.lwjgl.sdl.SDLScancode.*;
 public class SDLKeyboardImplementation implements KeyboardImplementation {
     private long windowHandle;
 
+    /** Whether SDL text input is on; Keyboard decides, see Keyboard.setTextInputMode. */
+    private boolean text_input;
+
     private final byte[] key_down_buffer = new byte[Keyboard.KEYBOARD_SIZE];
     private final EventQueue event_queue = new EventQueue("Keyboard", Keyboard.EVENT_SIZE);
 
@@ -25,14 +30,50 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
     @Override
     public void createKeyboard() {
         this.windowHandle = Display.getHandle();
-        // SDL only sends SDL_EVENT_TEXT_INPUT (GLFW's char callback) while text input is on.
-        // Without it keys still work, only typed characters are missing, so this is not fatal.
-        SDLUtil.warnIfFailed(SDL_StartTextInput(this.windowHandle));
+        this.text_input = false;
     }
 
     @Override
     public void destroyKeyboard() {
-        SDLUtil.warnIfFailed(SDL_StopTextInput(this.windowHandle));
+        if (this.text_input) {
+            SDLUtil.warnIfFailed(SDL_StopTextInput(this.windowHandle));
+            this.text_input = false;
+        }
+    }
+
+    /**
+     * SDL only sends SDL_EVENT_TEXT_INPUT (GLFW's char callback) while text input is on, and with
+     * it on, holding a key brings up macOS's accent picker or an IME.
+     */
+    @Override
+    public void setTextInputActive(boolean active) {
+        if (active == this.text_input) {
+            return;
+        }
+        // Without text input keys still work, only typed characters are missing, so a failure
+        // is not fatal. Record the state anyway, so a failure is logged once, not every poll.
+        SDLUtil.warnIfFailed(active ? SDL_StartTextInput(this.windowHandle) : SDL_StopTextInput(this.windowHandle),
+            active ? "start text input" : "stop text input");
+        this.text_input = active;
+    }
+
+    @Override
+    public boolean isTextInputActive() {
+        return this.text_input;
+    }
+
+    @Override
+    public void setTextInputArea(int x, int y, int width, int height, int cursor) {
+        // LWJGL: pixels, origin at the bottom left. SDL: window points, origin at the top left.
+        float scale = Display.getPixelScaleFactor();
+        int top = Display.getHeight() - (y + height);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            SDL_Rect.Buffer rect = SDL_Rect.malloc(1, stack);
+            rect.get(0).set(
+                Math.round(x / scale), Math.round(top / scale),
+                Math.round(width / scale), Math.round(height / scale));
+            SDLUtil.warnIfFailed(SDL_SetTextInputArea(this.windowHandle, rect, Math.round(cursor / scale)));
+        }
     }
 
     @Override
