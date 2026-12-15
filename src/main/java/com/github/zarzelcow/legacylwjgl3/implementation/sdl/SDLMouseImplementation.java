@@ -13,6 +13,7 @@ import org.lwjgl.sdl.SDL_MouseWheelEvent;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 
+import static com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLCoords.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLHints.*;
 import static org.lwjgl.sdl.SDLMouse.*;
@@ -94,6 +95,12 @@ public class SDLMouseImplementation implements MouseImplementation {
                 SDL_MouseButtonEvent buttonEvent = event.button();
                 int button = translateButton(Byte.toUnsignedInt(buttonEvent.button()));
                 byte state = buttonEvent.down() ? (byte) 1 : (byte) 0;
+                // Motion before the click keeps the position it had.
+                flushMotion();
+                // Take the click's position from the click: on macOS, a click on a window
+                // without keyboard focus carries its own position, which no motion event reported.
+                last_x = toLwjglX(buttonEvent.x());
+                last_y = toLwjglY(buttonEvent.y());
                 putMouseEvent((byte) button, state, 0, buttonEvent.timestamp());
                 if (button < button_states.length) {
                     button_states[button] = state;
@@ -121,11 +128,9 @@ public class SDLMouseImplementation implements MouseImplementation {
         if (motion_pending && timestamp - pending_start_timestamp >= MAX_MERGE_NANOS) {
             flushMotion();
         }
-        // SDL reports points; LWJGL uses pixels, with the y-axis pointing up.
         // Deltas stay unscaled, so mouse-look speed does not depend on the display's density.
-        float scale = Display.getPixelScaleFactor();
-        float x = motion.x() * scale;
-        float y = Display.getHeight() - motion.y() * scale;
+        float x = toLwjglX(motion.x());
+        float y = toLwjglY(motion.y());
         float dx = motion.xrel();
         float dy = -motion.yrel();
 
@@ -220,8 +225,7 @@ public class SDLMouseImplementation implements MouseImplementation {
         this.last_y = y + 0.5f;
         // In relative mode SDL only records the position, and moves the cursor there
         // when relative mode ends (Mouse.setGrabbed relies on that when ungrabbing).
-        float scale = Display.getPixelScaleFactor();
-        SDL_WarpMouseInWindow(this.windowHandle, last_x / scale, (Display.getHeight() - last_y) / scale);
+        SDL_WarpMouseInWindow(this.windowHandle, toSdlX(last_x), toSdlY(last_y));
     }
 
     @Override

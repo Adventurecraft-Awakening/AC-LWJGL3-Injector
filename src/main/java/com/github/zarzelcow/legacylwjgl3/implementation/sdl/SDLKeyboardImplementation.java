@@ -12,6 +12,7 @@ import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
 
+import static com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLCoords.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeyboard.*;
 import static org.lwjgl.sdl.SDLScancode.*;
@@ -19,7 +20,9 @@ import static org.lwjgl.sdl.SDLScancode.*;
 public class SDLKeyboardImplementation implements KeyboardImplementation {
     private long windowHandle;
 
-    /** Whether SDL text input is on; Keyboard decides, see Keyboard.setTextInputMode. */
+    /**
+     * Whether SDL text input is on; Keyboard decides, see Keyboard.setTextInputMode.
+     */
     private boolean text_input;
 
     /**
@@ -71,15 +74,16 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
 
     @Override
     public void setTextInputArea(int x, int y, int width, int height, int cursor) {
-        // LWJGL: pixels, origin at the bottom left. SDL: window points, origin at the top left.
-        float scale = Display.getPixelScaleFactor();
-        int top = Display.getHeight() - (y + height);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             SDL_Rect.Buffer rect = SDL_Rect.malloc(1, stack);
+            // LWJGL y is the bottom edge, SDL y is the top edge.
             rect.get(0).set(
-                Math.round(x / scale), Math.round(top / scale),
-                Math.round(width / scale), Math.round(height / scale));
-            SDLUtil.warnIfFailed(SDL_SetTextInputArea(this.windowHandle, rect, Math.round(cursor / scale)));
+                Math.round(toSdlX(x)),
+                Math.round(toSdlY(y + height)),
+                Math.round(toSdlLength(width)),
+                Math.round(toSdlLength(height)));
+            int cursorInt = Math.round(toSdlLength(cursor));
+            SDLUtil.warnIfFailed(SDL_SetTextInputArea(this.windowHandle, rect, cursorInt));
         }
     }
 
@@ -116,7 +120,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
     /**
      * Reads one UTF-8 code-point, advancing the buffer.
      *
-     * @exception java.nio.BufferUnderflowException truncated sequence
+     * @throws java.nio.BufferUnderflowException truncated sequence
      */
     private static int readCodePoint(ByteBuffer utf8) {
         int b0 = utf8.get() & 0xFF;
@@ -161,7 +165,9 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
         event_queue.copyEvents(readBuffer);
     }
 
-    /** Maps an SDL scancode (a physical key, like GLFW's key tokens) to an LWJGL key; unknown keys give KEY_NONE. */
+    /**
+     * Maps an SDL scancode (a physical key, like GLFW's key tokens) to an LWJGL key; unknown keys give KEY_NONE.
+     */
     public static int translateScancode(int scancode) {
         if (scancode < 0 || scancode >= SDL2LWJGL.length) {
             return Keyboard.KEY_NONE;
