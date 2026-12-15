@@ -41,23 +41,56 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
             case SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP -> {
                 SDL_KeyboardEvent keyEvent = event.key();
                 int key = translateScancode(keyEvent.scancode());
-                this.key_down_buffer[key] = keyEvent.down() ? (byte) 1 : (byte) 0;
-                putKeyboardEvent(key, this.key_down_buffer[key], 0, System.nanoTime(), keyEvent.repeat());
+                byte state = keyEvent.down() ? (byte) 1 : (byte) 0;
+                this.key_down_buffer[key] = state;
+                putKeyboardEvent(key, state, 0, System.nanoTime(), keyEvent.repeat());
             }
             case SDL_EVENT_TEXT_INPUT -> {
-                String text = event.text().textString();
+                ByteBuffer text = event.text().text();
                 // SDL sets text on every SDL_EVENT_TEXT_INPUT; a null pointer would carry no characters.
                 if (text == null) {
                     return;
                 }
                 long nanos = System.nanoTime();
-                // if the keycode is 0 minecraft instead uses the character code as the key pressed, not sure why
-                // but a keycode of -1 is used instead to fix this issue
-                text.codePoints().forEach(codepoint -> putKeyboardEvent(-1, (byte) 1, codepoint, nanos, false));
+                while (text.hasRemaining()) {
+                    int ch = readCodePoint(text);
+                    // if the keycode is 0 minecraft instead uses the character code as the key pressed,
+                    // not sure why but a keycode of -1 is used instead to fix this issue
+                    putKeyboardEvent(-1, (byte) 1, ch, nanos, false);
+                }
             }
             default -> {
             }
         }
+    }
+
+    /**
+     * Reads one UTF-8 code-point, advancing the buffer.
+     *
+     * @exception java.nio.BufferUnderflowException truncated sequence
+     */
+    private static int readCodePoint(ByteBuffer utf8) {
+        int b0 = utf8.get() & 0xFF;
+        return b0 < 0x80 ? b0 : readCodePointWide(utf8, b0);
+    }
+
+    private static int readCodePointWide(ByteBuffer utf8, int b0) {
+        int point;
+        int extra;
+        if (b0 < 0xE0) {
+            point = b0 & 0x1F;
+            extra = 1;
+        } else if (b0 < 0xF0) {
+            point = b0 & 0x0F;
+            extra = 2;
+        } else {
+            point = b0 & 0x07;
+            extra = 3;
+        }
+        for (int k = 0; k < extra; k++) {
+            point = (point << 6) | (utf8.get() & 0x3F);
+        }
+        return point;
     }
 
     private void putKeyboardEvent(int keycode, byte state, int ch, long nanos, boolean repeat) {
