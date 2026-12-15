@@ -2,9 +2,9 @@ package com.github.zarzelcow.legacylwjgl3.implementation;
 
 import org.lwjgl.opengl.InputImplementation;
 
-import com.github.zarzelcow.legacylwjgl3.implementation.glfw.GLFWKeyboardImplementation;
-import com.github.zarzelcow.legacylwjgl3.implementation.glfw.GLFWMouseImplementation;
 import com.github.zarzelcow.legacylwjgl3.implementation.input.CombinedInputImplementation;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLKeyboardImplementation;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLMouseImplementation;
 
 /**
  * @author Zarzelcow
@@ -21,7 +21,7 @@ public class LWJGLImplementationUtils {
     }
 
     private static InputImplementation createImplementation() {
-        return new CombinedInputImplementation(new GLFWKeyboardImplementation(), new GLFWMouseImplementation());
+        return new CombinedInputImplementation(new SDLKeyboardImplementation(), new SDLMouseImplementation());
     }
 
 }

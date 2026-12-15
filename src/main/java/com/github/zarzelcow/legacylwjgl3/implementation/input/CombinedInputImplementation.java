@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
 import org.lwjgl.opengl.InputImplementation;
+import org.lwjgl.sdl.SDL_Event;
 
 /**
  * @author Zarzelcow
@@ -37,6 +38,11 @@ public class CombinedInputImplementation implements InputImplementation {
     @Override
     public void readKeyboard(ByteBuffer readBuffer) {
         keyboardImpl.readKeyboard(readBuffer);
+    }
+
+    @Override
+    public void handleKeyboardEvent(SDL_Event event) {
+        keyboardImpl.handleKeyboardEvent(event);
     }
 
     // ~~~~~ MOUSE ~~~~~
@@ -89,5 +95,10 @@ public class CombinedInputImplementation implements InputImplementation {
     @Override
     public boolean isInsideWindow() {
         return mouseImpl.isInsideWindow();
+    }
+
+    @Override
+    public void handleMouseEvent(SDL_Event event) {
+        mouseImpl.handleMouseEvent(event);
     }
 }

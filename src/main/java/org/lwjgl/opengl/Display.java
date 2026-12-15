@@ -3,17 +3,18 @@ package org.lwjgl.opengl;
 import java.nio.ByteBuffer;
 import java.util.HashSet;
 
-import com.github.zarzelcow.legacylwjgl3.implementation.LwjglUtil;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.LWJGLException;
-import org.lwjgl.LWJGLUtil;
-import org.lwjgl.PointerBuffer;
-import org.lwjgl.glfw.*;
-import org.lwjgl.glfw.GLFWVidMode.Buffer;
+import com.github.zarzelcow.legacylwjgl3.implementation.LWJGLImplementationUtils;
+import org.lwjgl.*;
 //import org.lwjgl.input.Controllers;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
+import org.lwjgl.sdl.*;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
+
+import static org.lwjgl.sdl.SDLError.*;
+import static org.lwjgl.sdl.SDLSurface.*;
+import static org.lwjgl.sdl.SDLVideo.*;
 
 public class Display {
 
@@ -21,7 +22,9 @@ public class Display {
 
     private static String title = "Game";
 
-    private static long handle = MemoryUtil.NULL;
+    private static long windowHandle = MemoryUtil.NULL;
+
+    private static long glContext = MemoryUtil.NULL;
 
     private static boolean resizable = false;
 
@@ -43,6 +46,8 @@ public class Display {
 
     private static boolean window_resized = false;
 
+    private static boolean close_requested = false;
+
     private static boolean window_created = false;
 
     private static boolean window_needs_recreate = false;
@@ -53,15 +58,13 @@ public class Display {
     }
 
     static {
-        GLFWErrorCallback.createPrint(System.err).set();
-        if (!GLFW.glfwInit()) {
-            PointerBuffer desc = PointerBuffer.allocateDirect(1024);
-            GLFW.glfwGetError(desc);
-            throw new ExceptionInInitializerError("Unable to initialize GLFW: " + desc.getStringUTF8());
+        if (!SDLInit.SDL_Init(SDLInit.SDL_INIT_VIDEO)) {
+            throw new ExceptionInInitializerError("Unable to initialize SDL: " + SDL_GetError());
         }
 
-        GLFWVidMode vidMode = GLFW.glfwGetVideoMode(GLFW.glfwGetPrimaryMonitor());
-        desktop_mode = new DisplayMode(vidMode.width(), vidMode.height(), vidMode.redBits() + vidMode.greenBits() + vidMode.blueBits(), vidMode.refreshRate());
+        // SDL owns the returned mode (SDL_DisplayMode const *): it must not be freed.
+        SDL_DisplayMode mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+        desktop_mode = new DisplayMode(SDLUtil.throwIfNull(mode));
         current_mode = desktop_mode;
     }
 
@@ -82,7 +85,7 @@ public class Display {
         }
 
         if (isCreated()) {
-            GLFW.glfwSetWindowIcon(handle, iconsToGLFWBuffer(cached_icons));
+            SDL_SetWindowIcon(windowHandle, iconsToSurface(cached_icons));
             return 1;
         } else {
             return 0;
@@ -93,16 +96,32 @@ public class Display {
         return desktop_mode;
     }
 
-    private static GLFWImage.Buffer iconsToGLFWBuffer(ByteBuffer[] icons) {
-        GLFWImage.Buffer buffer = GLFWImage.create(icons.length);
-        for (ByteBuffer icon : icons) {
-            int size = icon.limit() / 4;
-            int dimension = (int) Math.sqrt(size);
-            GLFWImage image = GLFWImage.malloc();
-            buffer.put(image.set(dimension, dimension, icon));
+    private static SDL_Surface iconsToSurface(ByteBuffer[] icons) {
+        SDL_Surface primary = null;
+        try {
+            for (ByteBuffer icon : icons) {
+                int size = icon.limit() / 4;
+                int dimension = (int) Math.sqrt(size);
+                SDL_Surface surface = SDLUtil.throwIfNull(SDL_CreateSurfaceFrom(
+                    dimension, dimension, SDLPixels.SDL_PIXELFORMAT_RGBA32, icon, dimension * 4));
+
+                if (primary == null) {
+                    primary = surface;
+                } else {
+                    boolean ok = SDL_AddSurfaceAlternateImage(primary, surface);
+                    SDL_DestroySurface(surface); // primary holds its own reference
+                    if (!ok) {
+                        SDLUtil.throwCurrent();
+                    }
+                }
+            }
+        } catch (Exception ex) {
+            if (primary != null) {
+                SDL_DestroySurface(primary);
+            }
+            throw ex;
         }
-        buffer.flip();
-        return buffer;
+        return primary; // null if icons is empty
     }
 
     public static void update() throws LWJGLException {
@@ -117,7 +136,7 @@ public class Display {
         }
 
         window_resized = false;
-        GLFW.glfwPollEvents();
+        processEvents();
         if (processMessages) {
             if (Mouse.isCreated()) {
                 Mouse.poll();
@@ -133,8 +152,8 @@ public class Display {
         swapBuffers();
     }
 
-    public static void swapBuffers() {
-        GLFW.glfwSwapBuffers(handle);
+    public static boolean swapBuffers() {
+        return SDL_GL_SwapWindow(windowHandle);
     }
 
     public static void create() throws LWJGLException {
@@ -147,31 +166,55 @@ public class Display {
         if (isCreated())
             throw new IllegalStateException("Only one LWJGL context may be instantiated at any one time.");
 
-        GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
+        // Hidden until createWindow() has configured it (GLFW_VISIBLE = false).
+        long flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
 
-        GLFW.glfwWindowHint(GLFW.GLFW_ALPHA_BITS, pixelFormat.getAlphaBits());
-        GLFW.glfwWindowHint(GLFW.GLFW_ACCUM_ALPHA_BITS, pixelFormat.getAccumulationAlpha());
+        setGLAttribute(SDL_GL_ALPHA_SIZE, pixelFormat.getAlphaBits());
+        setGLAttribute(SDL_GL_ACCUM_ALPHA_SIZE, pixelFormat.getAccumulationAlpha());
 
-        GLFW.glfwWindowHint(GLFW.GLFW_DEPTH_BITS, pixelFormat.getDepthBits());
-        GLFW.glfwWindowHint(GLFW.GLFW_STENCIL_BITS, pixelFormat.getStencilBits());
+        setGLAttribute(SDL_GL_DEPTH_SIZE, pixelFormat.getDepthBits());
+        setGLAttribute(SDL_GL_STENCIL_SIZE, pixelFormat.getStencilBits());
 
-        GLFW.glfwWindowHint(GLFW.GLFW_SAMPLES, pixelFormat.getSamples());
-        GLFW.glfwWindowHint(GLFW.GLFW_SRGB_CAPABLE, pixelFormat.isSRGB() ? 1 : 0);
-        GLFW.glfwWindowHint(GLFW.GLFW_STEREO, pixelFormat.isStereo() ? 1 : 0);
+        // SDL needs the multisample buffer enabled explicitly; GLFW only had a sample count.
+        setGLAttribute(SDL_GL_MULTISAMPLEBUFFERS, pixelFormat.getSamples() > 0 ? 1 : 0);
+        setGLAttribute(SDL_GL_MULTISAMPLESAMPLES, pixelFormat.getSamples());
+        setGLAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, pixelFormat.isSRGB() ? 1 : 0);
+        setGLAttribute(SDL_GL_STEREO, pixelFormat.isStereo() ? 1 : 0);
 
-        GLFW.glfwWindowHint(GLFW.GLFW_REFRESH_RATE, current_mode.getFrequency());
+        // GLFW_REFRESH_RATE has no equivalent here: SDL takes the refresh rate from
+        // fullscreen mode (SDL_SetWindowFullscreenMode), which belongs in createWindow().
 
-        handle = GLFW.glfwCreateWindow(current_mode.getWidth(), current_mode.getHeight(), title, MemoryUtil.NULL, MemoryUtil.NULL);
-        if (handle == MemoryUtil.NULL) {
-            throw new LWJGLException("Display could not be created.");
+        windowHandle = SDL_CreateWindow(title, current_mode.getWidth(), current_mode.getHeight(), flags);
+        if (windowHandle == MemoryUtil.NULL) {
+            throw new LWJGLException("Display could not be created: " + SDL_GetError());
         }
 
-        var sizeCallback = GLFWWindowSizeCallback.create(Display::resizeCallback);
-        LwjglUtil.tryFree(GLFW.glfwSetWindowSizeCallback(handle, sizeCallback));
-
-        GLFW.glfwMakeContextCurrent(handle);
+        // Depending on the platform, the pixel format (depth bits, samples) is rejected here
+        // instead of by SDL_CreateWindow. Fail the same way and clean up, like glfwCreateWindow
+        // did: callers retry with a smaller format on LWJGLException.
+        glContext = SDL_GL_CreateContext(windowHandle);
+        if (glContext == MemoryUtil.NULL || !SDL_GL_MakeCurrent(windowHandle, glContext)) {
+            String error = SDL_GetError();
+            if (glContext != MemoryUtil.NULL) {
+                check(SDL_GL_DestroyContext(glContext));
+                glContext = MemoryUtil.NULL;
+            }
+            SDL_DestroyWindow(windowHandle);
+            windowHandle = MemoryUtil.NULL;
+            throw new LWJGLException("OpenGL context could not be created: " + error);
+        }
         createWindow();
         GL.createCapabilities();
+    }
+
+    private static void check(boolean success) {
+        if (!success) {
+            SDLUtil.throwCurrent();
+        }
+    }
+
+    private static void setGLAttribute(int attribute, int value) {
+        check(SDL_GL_SetAttribute(attribute, value));
     }
 
     public static void setLocation(int new_x, int new_y) {
@@ -179,7 +222,7 @@ public class Display {
         y = new_y;
 
         if (isCreated() && !isFullscreen()) {
-            GLFW.glfwSetWindowPos(handle, x, y);
+            check(SDL_SetWindowPosition(windowHandle, x, y));
         }
     }
 
@@ -219,22 +262,25 @@ public class Display {
         width = current_mode.getWidth();
         height = current_mode.getHeight();
 
-        // Configure GLFW
-        GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_RESIZABLE, resizable ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+        check(SDL_SetWindowResizable(windowHandle, resizable));
 
-        if (isFullscreen()) {
-            if (borderless_fullscreen) {
-                GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_DECORATED, 0);
-                GLFW.glfwSetWindowSize(handle, current_mode.getWidth(), current_mode.getHeight());
-            } else {
-                GLFW.glfwSetWindowMonitor(handle, GLFW.glfwGetPrimaryMonitor(), x, y, current_mode.getWidth(), current_mode.getHeight(), current_mode.getFrequency());
+        if (isFullscreen() && !borderless_fullscreen) {
+            // Exclusive fullscreen: ask SDL for the display mode closest to the requested one.
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                SDL_DisplayMode closest = SDL_DisplayMode.calloc(stack);
+                check(SDL_GetClosestFullscreenDisplayMode(SDL_GetPrimaryDisplay(),
+                    current_mode.getWidth(), current_mode.getHeight(), current_mode.getFrequency(), false, closest));
+                check(SDL_SetWindowFullscreenMode(windowHandle, closest));
             }
+            check(SDL_SetWindowFullscreen(windowHandle, true));
         } else {
-            GLFW.glfwSetWindowAttrib(handle, GLFW.GLFW_DECORATED, 1);
-            GLFW.glfwSetWindowMonitor(handle, MemoryUtil.NULL, x, y, current_mode.getWidth(), current_mode.getHeight(), current_mode.getFrequency());
+            // Windowed, or "borderless fullscreen": an undecorated window of the mode's size.
+            check(SDL_SetWindowFullscreen(windowHandle, false));
+            check(SDL_SyncWindow(windowHandle)); // leaving fullscreen can be asynchronous
+            check(SDL_SetWindowBordered(windowHandle, !isFullscreen()));
+            check(SDL_SetWindowSize(windowHandle, current_mode.getWidth(), current_mode.getHeight()));
+            check(SDL_SetWindowPosition(windowHandle, getWindowX(), getWindowY()));
         }
-
-        GLFW.glfwSetWindowPos(handle, getWindowX(), getWindowY());
 
         // create general callbacks
         initControls();
@@ -246,10 +292,10 @@ public class Display {
             setIcon(new ByteBuffer[]{LWJGLUtil.LWJGLIcon32x32, LWJGLUtil.LWJGLIcon16x16});
         }
 
-        GLFW.glfwSwapInterval(swap_interval);
+        check(SDL_GL_SetSwapInterval(swap_interval));
 
-        GLFW.glfwShowWindow(handle);
-        GLFW.glfwFocusWindow(handle);
+        check(SDL_ShowWindow(windowHandle));
+        check(SDL_RaiseWindow(windowHandle));
 
         window_needs_recreate = false;
     }
@@ -280,28 +326,67 @@ public class Display {
     }
 
     public static DisplayMode[] getAvailableDisplayModes() {
-        long primaryMonitor = GLFW.glfwGetPrimaryMonitor();
+        int primaryMonitor = SDL_GetPrimaryDisplay();
         if (primaryMonitor == MemoryUtil.NULL) {
             return new DisplayMode[0];
         }
-        Buffer videoModes = GLFW.glfwGetVideoModes(primaryMonitor);
+        var videoModes = SDL_GetFullscreenDisplayModes(primaryMonitor);
         if (videoModes == null) {
             return new DisplayMode[0];
         }
-        HashSet<DisplayMode> modes = new HashSet<>(videoModes.limit());
-        for (int i = 0; i < videoModes.limit(); i++) {
-            GLFWVidMode mode = videoModes.get(i);
-            modes.add(new DisplayMode(mode.width(), mode.height(), mode.redBits() + mode.blueBits() + mode.greenBits(), mode.refreshRate()));
+        try {
+            var modes = new HashSet<DisplayMode>(videoModes.limit());
+            for (int i = 0; i < videoModes.limit(); i++) {
+                var mode = SDL_DisplayMode.create(videoModes.get(i));
+                modes.add(new DisplayMode(mode));
+            }
+            return modes.toArray(new DisplayMode[0]);
+        } finally {
+            // The array and the modes it points to are one allocation, owned by the caller.
+            SDLStdinc.SDL_free(videoModes);
         }
-        return modes.toArray(new DisplayMode[0]);
     }
 
-    private static void resizeCallback(long window, int width, int height) {
-        if (window == handle) {
-            window_resized = true;
-            Display.width = width;
-            Display.height = height;
+    /**
+     * Drains SDL's event queue and routes each event to the window, keyboard or mouse.
+     * This replaces GLFW's callbacks, which fired inside glfwPollEvents. Every event is
+     * taken off the queue, so types nobody handles cannot pile up in it.
+     */
+    private static void processEvents() {
+        InputImplementation input = LWJGLImplementationUtils.getOrCreateInputImplementation();
+        int windowId = SDL_GetWindowID(windowHandle);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            SDL_Event event = SDL_Event.malloc(stack);
+            while (SDLEvents.SDL_PollEvent(event)) {
+                int type = event.type();
+                if (type >= SDLEvents.SDL_EVENT_WINDOW_FIRST && type <= SDLEvents.SDL_EVENT_WINDOW_LAST) {
+                    SDL_WindowEvent windowEvent = event.window();
+                    if (windowEvent.windowID() == windowId) {
+                        handleWindowEvent(windowEvent);
+                    }
+                    continue;
+                }
+                if (Keyboard.isCreated()) {
+                    input.handleKeyboardEvent(event);
+                }
+                if (Mouse.isCreated()) {
+                    input.handleMouseEvent(event);
+                }
+            }
         }
+    }
+
+    private static void handleWindowEvent(SDL_WindowEvent event) {
+        switch (event.type()) {
+            case SDLEvents.SDL_EVENT_WINDOW_RESIZED -> resizeCallback(event.data1(), event.data2());
+            case SDLEvents.SDL_EVENT_WINDOW_CLOSE_REQUESTED -> close_requested = true;
+        }
+    }
+
+    private static void resizeCallback(int width, int height) {
+        window_resized = true;
+        Display.width = width;
+        Display.height = height;
     }
 
     private static void destroyWindow() {
@@ -315,8 +400,6 @@ public class Display {
             Keyboard.destroy();
         }
 
-        LwjglUtil.tryFree(GLFW.glfwSetWindowSizeCallback(handle, null));
-
         // TODO: glfwDestroyWindow?
         // Hide the window while maintaining it's context
         //GLFW.glfwHideWindow(handle);
@@ -327,10 +410,17 @@ public class Display {
     public static void destroy() {
         destroyWindow();
 
-        // Terminate GLFW and free the error callback
-        GLFW.glfwTerminate();
-
-        LwjglUtil.tryFree(GLFW.glfwSetErrorCallback(null));
+        // SDL_Quit is not called: SDL_Init only runs in the static initializer,
+        // so a later create() would have no video subsystem.
+        if (glContext != MemoryUtil.NULL) {
+            check(SDL_GL_DestroyContext(glContext));
+            glContext = MemoryUtil.NULL;
+        }
+        if (windowHandle != MemoryUtil.NULL) {
+            SDL_DestroyWindow(windowHandle);
+            windowHandle = MemoryUtil.NULL;
+        }
+        close_requested = false;
     }
 
     public static boolean isCreated() {
@@ -338,21 +428,21 @@ public class Display {
     }
 
     public static boolean isCloseRequested() {
-        return GLFW.glfwWindowShouldClose(handle);
+        return close_requested;
     }
 
     public static boolean isActive() {
-        return GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_ICONIFIED) == 0;
+        return (SDL_GetWindowFlags(windowHandle) & SDL_WINDOW_MINIMIZED) == 0;
     }
 
     public static boolean isMaximized() {
-        return GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_MAXIMIZED) != 0;
+        return (SDL_GetWindowFlags(windowHandle) & SDL_WINDOW_MAXIMIZED) != 0;
     }
 
     public static void setResizable(boolean isResizable) {
         resizable = isResizable;
         if (isCreated()) {
-            GLFW.glfwWindowHint(GLFW.GLFW_RESIZABLE, resizable ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+            check(SDL_SetWindowResizable(windowHandle, resizable));
         }
     }
 
@@ -375,7 +465,7 @@ public class Display {
         }
         title = newTitle;
         if (isCreated()) {
-            GLFW.glfwSetWindowTitle(handle, title);
+            check(SDL_SetWindowTitle(windowHandle, title));
         }
     }
 
@@ -386,7 +476,7 @@ public class Display {
     public static void setSwapInterval(int interval) {
         swap_interval = interval;
         if (isCreated()) {
-            GLFW.glfwSwapInterval(swap_interval);
+            check(SDL_GL_SetSwapInterval(swap_interval));
         }
     }
 
@@ -456,6 +546,6 @@ public class Display {
     }
 
     public static long getHandle() {
-        return handle;
+        return windowHandle;
     }
 }

@@ -3,6 +3,8 @@ package com.github.zarzelcow.legacylwjgl3.implementation.input;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
+import org.lwjgl.sdl.SDL_Event;
+
 /**
  * @author Zarzelcow
  * @created 28/09/2022 - 8:58 PM
@@ -27,4 +29,7 @@ public interface MouseImplementation {
     int getButtonCount();
 
     boolean isInsideWindow();
+
+    /** Called by Display for every SDL event that is not a window event, while the mouse is created. */
+    void handleMouseEvent(SDL_Event event);
 }

@@ -34,7 +34,6 @@ package org.lwjgl.input;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.LWJGLException;
 import org.lwjgl.Sys;
-import org.lwjgl.glfw.GLFW;
 import com.github.zarzelcow.legacylwjgl3.implementation.LWJGLImplementationUtils;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.InputImplementation;
@@ -58,7 +57,8 @@ public class Keyboard {
     /** Buffer size in events */
     private static final int BUFFER_SIZE = 50;
 
-    public static final int KEYBOARD_SIZE = GLFW.GLFW_KEY_LAST + 1;
+    /** One past the largest key code (KEY_MENU = 348; the codes follow GLFW_KEY_LAST + 1). */
+    public static final int KEYBOARD_SIZE = 349;
 
     /** Has the keyboard been created? */
     private static boolean created;

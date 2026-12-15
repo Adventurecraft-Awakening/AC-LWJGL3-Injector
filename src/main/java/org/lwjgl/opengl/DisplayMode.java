@@ -31,6 +31,10 @@
  */
 package org.lwjgl.opengl;
 
+import org.lwjgl.SDLUtil;
+import org.lwjgl.sdl.SDLPixels;
+import org.lwjgl.sdl.SDL_DisplayMode;
+
 /**
  *
  * This class encapsulates the properties for a given display mode.
@@ -44,9 +48,13 @@ package org.lwjgl.opengl;
 
 public final class DisplayMode {
 
-    /** properties of the display mode */
+    /**
+     * properties of the display mode
+     */
     private final int width, height, bpp, freq;
-    /** If true, this instance can be used for fullscreen modes */
+    /**
+     * If true, this instance can be used for fullscreen modes
+     */
     private final boolean fullscreen;
 
     /**
@@ -55,7 +63,7 @@ public final class DisplayMode {
      * the Display in windowed mode. To get the available DisplayModes for
      * fullscreen modes, use Display.getAvailableDisplayModes().
      *
-     * @param width The Display width.
+     * @param width  The Display width.
      * @param height The Display height.
      * @see Display
      */
@@ -67,6 +75,12 @@ public final class DisplayMode {
         this(width, height, bpp, freq, true);
     }
 
+    DisplayMode(SDL_DisplayMode mode) {
+        var format = SDLUtil.throwIfNull(SDLPixels.SDL_GetPixelFormatDetails(mode.format()));
+        // TODO: expose precise refresh rate, and more in general from SDL_DisplayMode
+        this(mode.w(), mode.h(), format.bits_per_pixel(), Math.round(mode.refresh_rate()));
+    }
+
     private DisplayMode(int width, int height, int bpp, int freq, boolean fullscreen) {
         this.width = width;
         this.height = height;
@@ -75,7 +89,9 @@ public final class DisplayMode {
         this.fullscreen = fullscreen;
     }
 
-    /** True if this instance can be used for fullscreen modes */
+    /**
+     * True if this instance can be used for fullscreen modes
+     */
     public boolean isFullscreenCapable() {
         return fullscreen;
     }
@@ -102,15 +118,14 @@ public final class DisplayMode {
      * @see java.lang.Object#equals(Object)
      */
     public boolean equals(Object obj) {
-        if (obj == null || !(obj instanceof DisplayMode)) {
+        if (!(obj instanceof DisplayMode dm)) {
             return false;
         }
 
-        DisplayMode dm = (DisplayMode) obj;
         return dm.width == width
-                && dm.height == height
-                && dm.bpp == bpp
-                && dm.freq == freq;
+            && dm.height == height
+            && dm.bpp == bpp
+            && dm.freq == freq;
     }
 
     /**
@@ -128,15 +143,13 @@ public final class DisplayMode {
      * @see java.lang.Object#toString()
      */
     public String toString() {
-        StringBuilder sb = new StringBuilder(32);
-        sb.append(width);
-        sb.append(" x ");
-        sb.append(height);
-        sb.append(" x ");
-        sb.append(bpp);
-        sb.append(" @");
-        sb.append(freq);
-        sb.append("Hz");
-        return sb.toString();
+        return width +
+            " x " +
+            height +
+            " x " +
+            bpp +
+            " @" +
+            freq +
+            "Hz";
     }
 }

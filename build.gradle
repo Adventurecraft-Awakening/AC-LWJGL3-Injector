@@ -9,7 +9,7 @@ group = project.maven_group
 ext {
     lwjglModules = [
             "lwjgl",
-            "lwjgl-glfw",
+            "lwjgl-sdl",
             "lwjgl-opengl",
             "lwjgl-openal"
     ]
