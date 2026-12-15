@@ -22,6 +22,13 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
     /** Whether SDL text input is on; Keyboard decides, see Keyboard.setTextInputMode. */
     private boolean text_input;
 
+    /**
+     * Whether the last key press was an OS key repeat. SDL sends a repeated key's text right
+     * after its key event but does not mark the text as repeated, so the text inherits this,
+     * and Keyboard.enableRepeatEvents(false) filters repeated characters as in LWJGL2.
+     */
+    private boolean last_key_repeated;
+
     private final byte[] key_down_buffer = new byte[Keyboard.KEYBOARD_SIZE];
     private final EventQueue event_queue = new EventQueue("Keyboard", Keyboard.EVENT_SIZE);
 
@@ -84,6 +91,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
                 int key = translateScancode(keyEvent.scancode());
                 byte state = keyEvent.down() ? (byte) 1 : (byte) 0;
                 this.key_down_buffer[key] = state;
+                this.last_key_repeated = keyEvent.down() && keyEvent.repeat();
                 putKeyboardEvent(key, state, 0, keyEvent.timestamp(), keyEvent.repeat());
             }
             case SDL_EVENT_TEXT_INPUT -> {
@@ -97,7 +105,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
                     int ch = readCodePoint(text);
                     // if the keycode is 0 minecraft instead uses the character code as the key pressed,
                     // not sure why but a keycode of -1 is used instead to fix this issue
-                    putKeyboardEvent(-1, (byte) 1, ch, nanos, false);
+                    putKeyboardEvent(-1, (byte) 1, ch, nanos, this.last_key_repeated);
                 }
             }
             default -> {
