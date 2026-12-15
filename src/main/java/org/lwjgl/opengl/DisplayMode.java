@@ -31,6 +31,7 @@
  */
 package org.lwjgl.opengl;
 
+import org.lwjgl.SDLException;
 import org.lwjgl.SDLUtil;
 import org.lwjgl.sdl.SDLPixels;
 import org.lwjgl.sdl.SDL_DisplayMode;
@@ -75,7 +76,7 @@ public final class DisplayMode {
         this(width, height, bpp, freq, true);
     }
 
-    DisplayMode(SDL_DisplayMode mode) {
+    DisplayMode(SDL_DisplayMode mode) throws SDLException {
         var format = SDLUtil.throwIfNull(SDLPixels.SDL_GetPixelFormatDetails(mode.format()));
         // TODO: expose precise refresh rate, and more in general from SDL_DisplayMode
         this(mode.w(), mode.h(), format.bits_per_pixel(), Math.round(mode.refresh_rate()));

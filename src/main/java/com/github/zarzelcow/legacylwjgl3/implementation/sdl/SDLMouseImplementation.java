@@ -45,7 +45,7 @@ public class SDLMouseImplementation implements MouseImplementation {
         // platform offers it. This hint applies the OS pointer settings instead.
         if (Mouse.getPrivilegedBoolean("org.lwjgl.input.Mouse.disableRawInput")) {
             SDLUtil.warnIfFailed(SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1"),
-                "SDL_SetHint(" + SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE + ")");
+                SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE);
         }
     }
 
@@ -170,7 +170,7 @@ public class SDLMouseImplementation implements MouseImplementation {
         // Where relative mode is unsupported the cursor stays free, but motion events still
         // carry deltas, so grabbed mode keeps working; LWJGL2 never failed here.
         SDLUtil.warnIfFailed(SDL_SetWindowRelativeMouseMode(this.windowHandle, grab),
-            "SDL_SetWindowRelativeMouseMode(" + grab + ")");
+            "enabled = " + grab);
         this.grabbed = grab;
         this.reset();
     }

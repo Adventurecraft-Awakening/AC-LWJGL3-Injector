@@ -75,7 +75,11 @@ public class Display {
 
         // SDL owns the returned mode (SDL_DisplayMode const *): it must not be freed.
         SDL_DisplayMode mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
-        desktop_mode = new DisplayMode(SDLUtil.throwIfNull(mode));
+        try {
+            desktop_mode = new DisplayMode(SDLUtil.throwIfNull(mode));
+        } catch (SDLException e) {
+            throw new RuntimeException(e);
+        }
         current_mode = desktop_mode;
     }
 
@@ -104,7 +108,7 @@ public class Display {
         }
         try {
             // A missing icon does not stop the game (some Wayland compositors have no icon support).
-            return warnIfFailed(SDL_SetWindowIcon(windowHandle, surface), "SDL_SetWindowIcon") ? 1 : 0;
+            return warnIfFailed(SDL_SetWindowIcon(windowHandle, surface)) ? 1 : 0;
         } finally {
             SDL_DestroySurface(surface); // SDL_SetWindowIcon keeps its own copy
         }
@@ -122,7 +126,7 @@ public class Display {
             int dimension = (int) Math.sqrt(size);
             SDL_Surface surface = SDL_CreateSurfaceFrom(
                 dimension, dimension, SDLPixels.SDL_PIXELFORMAT_RGBA32, icon, dimension * 4);
-            if (!warnIfFailed(surface != null, "SDL_CreateSurfaceFrom")) {
+            if (!warnIfFailed(surface != null)) {
                 if (primary != null) {
                     SDL_DestroySurface(primary);
                 }
@@ -134,7 +138,7 @@ public class Display {
             } else {
                 boolean ok = SDL_AddSurfaceAlternateImage(primary, surface);
                 SDL_DestroySurface(surface); // primary holds its own reference
-                if (!warnIfFailed(ok, "SDL_AddSurfaceAlternateImage")) {
+                if (!warnIfFailed(ok)) {
                     SDL_DestroySurface(primary);
                     return null;
                 }
@@ -171,7 +175,7 @@ public class Display {
     }
 
     public static void swapBuffers() throws LWJGLException {
-        require(SDL_GL_SwapWindow(windowHandle), "SDL_GL_SwapWindow");
+        require(SDL_GL_SwapWindow(windowHandle));
     }
 
     public static void create() throws LWJGLException {
@@ -215,7 +219,7 @@ public class Display {
             String error = SDL_GetError();
             if (glContext != MemoryUtil.NULL) {
                 // Logged, not thrown: callers retry on the LWJGLException below.
-                warnIfFailed(SDL_GL_DestroyContext(glContext), "SDL_GL_DestroyContext");
+                warnIfFailed(SDL_GL_DestroyContext(glContext));
                 glContext = MemoryUtil.NULL;
             }
             SDL_DestroyWindow(windowHandle);
@@ -233,7 +237,7 @@ public class Display {
     }
 
     private static void setGLAttribute(int attribute, int value) throws LWJGLException {
-        require(SDL_GL_SetAttribute(attribute, value), "SDL_GL_SetAttribute(" + attribute + ", " + value + ")");
+        require(SDL_GL_SetAttribute(attribute, value), "attribute " + attribute + " = " + value);
     }
 
     public static void setLocation(int new_x, int new_y) {
@@ -242,7 +246,7 @@ public class Display {
 
         if (isCreated() && !isFullscreen()) {
             // Wayland does not let windows position themselves.
-            warnIfFailed(SDL_SetWindowPosition(windowHandle, x, y), "SDL_SetWindowPosition");
+            warnIfFailed(SDL_SetWindowPosition(windowHandle, x, y));
         }
     }
 
@@ -282,12 +286,12 @@ public class Display {
         width = current_mode.getWidth();
         height = current_mode.getHeight();
 
-        warnIfFailed(SDL_SetWindowResizable(windowHandle, resizable), "SDL_SetWindowResizable");
+        warnIfFailed(SDL_SetWindowResizable(windowHandle, resizable));
 
         if (isFullscreen() && !borderless_fullscreen) {
             if (current_mode.equals(desktop_mode)) {
                 // Desktop fullscreen: no mode switch, so the screen keeps its resolution and density.
-                require(SDL_SetWindowFullscreenMode(windowHandle, null), "SDL_SetWindowFullscreenMode");
+                require(SDL_SetWindowFullscreenMode(windowHandle, null));
             } else {
                 // Exclusive fullscreen at the mode closest to the requested one. Sizes here are in
                 // points (the window has no high-density framebuffer), so high-density modes must
@@ -295,24 +299,23 @@ public class Display {
                 try (MemoryStack stack = MemoryStack.stackPush()) {
                     SDL_DisplayMode closest = SDL_DisplayMode.calloc(stack);
                     require(SDL_GetClosestFullscreenDisplayMode(SDL_GetPrimaryDisplay(),
-                        current_mode.getWidth(), current_mode.getHeight(), current_mode.getFrequency(), true, closest),
-                        "SDL_GetClosestFullscreenDisplayMode");
-                    require(SDL_SetWindowFullscreenMode(windowHandle, closest), "SDL_SetWindowFullscreenMode");
+                        current_mode.getWidth(), current_mode.getHeight(), current_mode.getFrequency(), true, closest));
+                    require(SDL_SetWindowFullscreenMode(windowHandle, closest));
                 }
             }
-            require(SDL_SetWindowFullscreen(windowHandle, true), "SDL_SetWindowFullscreen(true)");
+            require(SDL_SetWindowFullscreen(windowHandle, true));
         } else {
             // Windowed, or "borderless fullscreen": an undecorated window of the mode's size.
-            require(SDL_SetWindowFullscreen(windowHandle, false), "SDL_SetWindowFullscreen(false)");
+            require(SDL_SetWindowFullscreen(windowHandle, false));
             // Leaving fullscreen can be asynchronous; SDL gives up waiting after a timeout,
             // without setting an error. The window still gets there, so that is not fatal.
             if (!SDL_SyncWindow(windowHandle)) {
                 LWJGLUtil.LOGGER.log(System.Logger.Level.WARNING, "SDL_SyncWindow timed out");
             }
-            warnIfFailed(SDL_SetWindowBordered(windowHandle, !isFullscreen()), "SDL_SetWindowBordered");
-            warnIfFailed(SDL_SetWindowSize(windowHandle, current_mode.getWidth(), current_mode.getHeight()), "SDL_SetWindowSize");
+            warnIfFailed(SDL_SetWindowBordered(windowHandle, !isFullscreen()));
+            warnIfFailed(SDL_SetWindowSize(windowHandle, current_mode.getWidth(), current_mode.getHeight()));
             // Wayland does not let windows position themselves.
-            warnIfFailed(SDL_SetWindowPosition(windowHandle, getWindowX(), getWindowY()), "SDL_SetWindowPosition");
+            warnIfFailed(SDL_SetWindowPosition(windowHandle, getWindowX(), getWindowY()));
         }
 
         // create general callbacks
@@ -325,10 +328,10 @@ public class Display {
             setIcon(new ByteBuffer[]{LWJGLUtil.LWJGLIcon32x32, LWJGLUtil.LWJGLIcon16x16});
         }
 
-        warnIfFailed(SDL_GL_SetSwapInterval(swap_interval), "SDL_GL_SetSwapInterval(" + swap_interval + ")");
+        warnIfFailed(SDL_GL_SetSwapInterval(swap_interval), "interval " + swap_interval);
 
-        warnIfFailed(SDL_ShowWindow(windowHandle), "SDL_ShowWindow");
-        warnIfFailed(SDL_RaiseWindow(windowHandle), "SDL_RaiseWindow");
+        warnIfFailed(SDL_ShowWindow(windowHandle));
+        warnIfFailed(SDL_RaiseWindow(windowHandle));
 
         window_needs_recreate = false;
         applied_mode = current_mode;
@@ -387,9 +390,9 @@ public class Display {
 
     public static DisplayMode[] getAvailableDisplayModes() throws LWJGLException {
         int primaryMonitor = SDL_GetPrimaryDisplay();
-        require(primaryMonitor != 0, "SDL_GetPrimaryDisplay");
+        require(primaryMonitor != 0);
         var videoModes = SDL_GetFullscreenDisplayModes(primaryMonitor);
-        require(videoModes != null, "SDL_GetFullscreenDisplayModes");
+        require(videoModes != null);
         try {
             var modes = new HashSet<DisplayMode>(videoModes.limit());
             for (int i = 0; i < videoModes.limit(); i++) {
@@ -474,7 +477,7 @@ public class Display {
         // SDL_Quit is not called: SDL_Init only runs in the static initializer,
         // so a later create() would have no video subsystem.
         if (glContext != MemoryUtil.NULL) {
-            warnIfFailed(SDL_GL_DestroyContext(glContext), "SDL_GL_DestroyContext");
+            warnIfFailed(SDL_GL_DestroyContext(glContext));
             glContext = MemoryUtil.NULL;
         }
         if (windowHandle != MemoryUtil.NULL) {
@@ -503,7 +506,7 @@ public class Display {
     public static void setResizable(boolean isResizable) {
         resizable = isResizable;
         if (isCreated()) {
-            warnIfFailed(SDL_SetWindowResizable(windowHandle, resizable), "SDL_SetWindowResizable");
+            warnIfFailed(SDL_SetWindowResizable(windowHandle, resizable));
         }
     }
 
@@ -526,7 +529,7 @@ public class Display {
         }
         title = newTitle;
         if (isCreated()) {
-            warnIfFailed(SDL_SetWindowTitle(windowHandle, title), "SDL_SetWindowTitle");
+            warnIfFailed(SDL_SetWindowTitle(windowHandle, title));
         }
     }
 
@@ -538,7 +541,7 @@ public class Display {
         swap_interval = interval;
         if (isCreated()) {
             // Not every driver supports every interval; LWJGL2 ignored that, so the game expects no error.
-            warnIfFailed(SDL_GL_SetSwapInterval(swap_interval), "SDL_GL_SetSwapInterval(" + swap_interval + ")");
+            warnIfFailed(SDL_GL_SetSwapInterval(swap_interval), "interval " + swap_interval);
         }
     }
 
