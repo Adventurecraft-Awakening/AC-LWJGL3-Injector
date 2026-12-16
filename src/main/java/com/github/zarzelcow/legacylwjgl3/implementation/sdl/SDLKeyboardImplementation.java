@@ -3,6 +3,7 @@ package com.github.zarzelcow.legacylwjgl3.implementation.sdl;
 import com.github.zarzelcow.legacylwjgl3.implementation.input.KeyboardImplementation;
 import org.lwjgl.SDLUtil;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.EventQueue;
 import org.lwjgl.sdl.SDL_Event;
@@ -31,6 +32,13 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
      * and Keyboard.enableRepeatEvents(false) filters repeated characters as in LWJGL2.
      */
     private boolean last_key_repeated;
+
+    /**
+     * In game (mouse grabbed), Cmd is held: the keyboard belongs to a system shortcut, as if the
+     * window had lost focus. A screenshot overlay such as Cmd+Shift+4's takes the keyboard without
+     * taking focus, and the window gets the keys' releases only once it closes. See handleKeyEvent.
+     */
+    private boolean system_shortcut;
 
     private final byte[] key_down_buffer = new byte[Keyboard.KEYBOARD_SIZE];
     private final EventQueue event_queue = new EventQueue("Keyboard", Keyboard.EVENT_SIZE);
@@ -90,14 +98,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
     @Override
     public void handleKeyboardEvent(SDL_Event event) {
         switch (event.type()) {
-            case SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP -> {
-                SDL_KeyboardEvent keyEvent = event.key();
-                int key = translateScancode(keyEvent.scancode());
-                byte state = keyEvent.down() ? (byte) 1 : (byte) 0;
-                this.key_down_buffer[key] = state;
-                this.last_key_repeated = keyEvent.down() && keyEvent.repeat();
-                putKeyboardEvent(key, state, 0, keyEvent.timestamp(), keyEvent.repeat());
-            }
+            case SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP -> handleKeyEvent(event.key());
             case SDL_EVENT_TEXT_INPUT -> {
                 ByteBuffer text = event.text().text();
                 // SDL sets text on every SDL_EVENT_TEXT_INPUT; a null pointer would carry no characters.
@@ -113,6 +114,42 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
                 }
             }
             default -> {
+            }
+        }
+    }
+
+    /**
+     * Like SDL on focus loss, Cmd pressed in game releases every held key: the Shift of Shift, Cmd,
+     * 4, or a held W, whose real release the overlay would delay. Until Cmd is up, other presses
+     * belong to the shortcut (the Shift of Cmd, Shift, 4) and are dropped. Releases of keys that
+     * are not down, such as those delayed ones, are dropped too, so presses and releases pair up.
+     */
+    private void handleKeyEvent(SDL_KeyboardEvent keyEvent) {
+        int key = translateScancode(keyEvent.scancode());
+        boolean down = keyEvent.down();
+        long nanos = keyEvent.timestamp();
+        boolean command = key == Keyboard.KEY_LMETA || key == Keyboard.KEY_RMETA;
+        if (command && down && !this.system_shortcut && Mouse.isGrabbed()) {
+            this.system_shortcut = true;
+            releaseAllKeys(nanos);
+        }
+        if (down ? this.system_shortcut && !command : this.key_down_buffer[key] == 0) {
+            return;
+        }
+        this.key_down_buffer[key] = down ? (byte) 1 : (byte) 0;
+        this.last_key_repeated = down && keyEvent.repeat();
+        putKeyboardEvent(key, this.key_down_buffer[key], 0, nanos, keyEvent.repeat());
+        if (command && !down && this.key_down_buffer[Keyboard.KEY_LMETA] == 0
+            && this.key_down_buffer[Keyboard.KEY_RMETA] == 0) {
+            this.system_shortcut = false;
+        }
+    }
+
+    private void releaseAllKeys(long nanos) {
+        for (int key = 0; key < this.key_down_buffer.length; key++) {
+            if (this.key_down_buffer[key] != 0) {
+                this.key_down_buffer[key] = 0;
+                putKeyboardEvent(key, (byte) 0, 0, nanos, false);
             }
         }
     }

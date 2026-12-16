@@ -1,6 +1,7 @@
 package com.github.zarzelcow.legacylwjgl3.implementation.sdl;
 
 import com.github.zarzelcow.legacylwjgl3.implementation.input.MouseImplementation;
+import org.lwjgl.LWJGLUtil;
 import org.lwjgl.SDLUtil;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
@@ -16,6 +17,8 @@ import java.nio.FloatBuffer;
 import static com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLCoords.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLHints.*;
+import static org.lwjgl.sdl.SDLKeyboard.SDL_GetModState;
+import static org.lwjgl.sdl.SDLKeycode.SDL_KMOD_GUI;
 import static org.lwjgl.sdl.SDLMouse.*;
 
 public class SDLMouseImplementation implements MouseImplementation {
@@ -30,6 +33,15 @@ public class SDLMouseImplementation implements MouseImplementation {
     private static final long MAX_MERGE_NANOS = 50_000;
 
     private long windowHandle;
+
+    /** Whether the game has the mouse grabbed (Mouse.setGrabbed). */
+    private boolean grabbed;
+    /**
+     * Grabbed, but relative mode is off and motion is ignored while Cmd is held. On macOS relative
+     * mode freezes the cursor for every app, so the crosshair of Cmd+Shift+4 could not move: the
+     * overlay does not take focus, which is when SDL would end relative mode itself.
+     */
+    private boolean grab_paused;
 
     private final EventQueue event_queue = new EventQueue("Mouse", Mouse.EVENT_SIZE);
 
@@ -123,6 +135,10 @@ public class SDLMouseImplementation implements MouseImplementation {
     }
 
     private void handleMotion(SDL_MouseMotionEvent motion) {
+        // The cursor is in use by a system shortcut, not turning the camera.
+        if (grab_paused) {
+            return;
+        }
         // Timestamp says when the motion happened.
         long timestamp = motion.timestamp();
         if (motion_pending && timestamp - pending_start_timestamp >= MAX_MERGE_NANOS) {
@@ -201,6 +217,13 @@ public class SDLMouseImplementation implements MouseImplementation {
 
     @Override
     public void pollMouse(FloatBuffer coord_buffer, ByteBuffer buttons_buffer) {
+        boolean pause = grabbed && (SDL_GetModState() & SDL_KMOD_GUI) != 0;
+        if (pause != grab_paused) {
+            grab_paused = pause;
+            LWJGLUtil.log(pause ? "Cmd held: mouse grab paused" : "Cmd released: mouse grab resumed");
+            SDLUtil.warnIfFailed(SDL_SetWindowRelativeMouseMode(this.windowHandle, !pause),
+                "enabled = " + !pause);
+        }
         coord_buffer.put(0, last_x);
         coord_buffer.put(1, last_y);
         coord_buffer.put(2, accum_dx);
@@ -234,6 +257,8 @@ public class SDLMouseImplementation implements MouseImplementation {
         // carry deltas, so grabbed mode keeps working; LWJGL2 never failed here.
         SDLUtil.warnIfFailed(SDL_SetWindowRelativeMouseMode(this.windowHandle, grab),
             "enabled = " + grab);
+        this.grabbed = grab;
+        this.grab_paused = false;
         this.reset();
     }
 
