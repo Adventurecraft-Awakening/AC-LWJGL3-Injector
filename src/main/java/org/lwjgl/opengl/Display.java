@@ -7,6 +7,7 @@ import java.util.HashSet;
 import javax.annotation.Nullable;
 
 import com.github.zarzelcow.legacylwjgl3.implementation.LWJGLImplementationUtils;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.MacAppMenu;
 import org.lwjgl.*;
 //import org.lwjgl.input.Controllers;
 import org.lwjgl.input.Keyboard;
@@ -83,6 +84,7 @@ public class Display {
         if (!SDLInit.SDL_Init(SDLInit.SDL_INIT_VIDEO)) {
             throw new ExceptionInInitializerError("Unable to initialize SDL: " + SDL_GetError());
         }
+        MacAppMenu.removeCloseShortcut();
 
         // SDL owns the returned mode (SDL_DisplayMode const *): it must not be freed.
         SDL_DisplayMode mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
