@@ -32,7 +32,7 @@
 package org.lwjgl.input;
 
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
+import java.nio.FloatBuffer;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -61,8 +61,10 @@ import org.lwjgl.opengl.InputImplementation;
  * $Id$
  */
 public class Mouse {
-    /** Internal use - event size in bytes */
-    public static final int	EVENT_SIZE									= 1 + 1 + 4 + 4 + 4 + 8;
+    /**
+     * Internal use - event size in bytes: button, state, float x, y, dx, dy, dwheel, long nanos.
+     */
+    public static final int	EVENT_SIZE									= 1 + 1 + 5 * 4 + 8;
 
     /** Has the mouse been created? */
     private static boolean		created;
@@ -82,8 +84,8 @@ public class Mouse {
     /** Mouse absolute Y position in pixels without any clipping */
     private static int				absolute_y;
 
-    /** Buffer to hold the deltas dx, dy and dwheel */
-    private static IntBuffer	coord_buffer;
+    /** Buffer to hold the position x, y, the deltas dx, dy and dwheel */
+    private static FloatBuffer	coord_buffer;
 
     /** Delta X */
     private static int				dx;
@@ -93,6 +95,28 @@ public class Mouse {
 
     /** Delta Z */
     private static int				dwheel;
+
+    /*
+     * Float versions of the polled and event values. Float coordinates run from the window's
+     * left edge (x) and bottom edge (y); the int values derive from them, see toIntX/toIntY.
+     */
+    private static float			x_f;
+    private static float			y_f;
+    private static float			absolute_x_f;
+    private static float			absolute_y_f;
+    private static float			dx_f;
+    private static float			dy_f;
+    /** Grabbed: motion not yet reported by the int polled deltas (less than a pixel) */
+    private static float			poll_remainder_x;
+    private static float			poll_remainder_y;
+    private static float			dwheel_f;
+    /**
+     * Scrolling not yet reported by the int wheel values (less than a step). The carry is the
+     * one SDL uses for integer_y, so the int values match it. Not reset on grab, like SDL's.
+     */
+    private static float			poll_wheel_remainder;
+    private static float			event_wheel_remainder;
+    private static float			event_dwheel_f;
 
     /** Number of buttons supported by the mouse */
     private static int			buttonCount									= -1;
@@ -135,9 +159,18 @@ public class Mouse {
     /** The last absolute mouse event position (before clipping) for delta computation */
     private static int			last_event_raw_x;
     private static int			last_event_raw_y;
+    private static float		event_x_f;
+    private static float		event_y_f;
+    private static float		event_dx_f;
+    private static float		event_dy_f;
+    private static float		last_event_raw_x_f;
+    private static float		last_event_raw_y_f;
+    /** Grabbed: motion not yet reported by the int event deltas (less than a pixel) */
+    private static float		event_remainder_x;
+    private static float		event_remainder_y;
 
     /** Buffer size in events */
-    private static final int	BUFFER_SIZE									= 50;
+    private static final int	BUFFER_SIZE									= 128;
 
     private static boolean		isGrabbed;
 
@@ -219,6 +252,9 @@ public class Mouse {
                 throw new IllegalStateException("Mouse is not created");
             x = event_x = new_x;
             y = event_y = new_y;
+            // The centre of the pixel, which toIntX/toIntY map back to new_x/new_y.
+            x_f = event_x_f = new_x + 0.5f;
+            y_f = event_y_f = new_y + 0.5f;
             if (!isGrabbed() /* && (Cursor.getCapabilities() & Cursor.CURSOR_ONE_BIT_TRANSPARENCY) != 0 */) {
                 implementation.setCursorPosition(x, y);
             }
@@ -245,8 +281,24 @@ public class Mouse {
         initialized = true;
     }
 
+    /** The int column of float x: LWJGL2 reported floor(sdl_x). */
+    private static int toIntX(float x) {
+        return (int) Math.floor(x);
+    }
+
+    /**
+     * The int row of float y. Float y is {@code height - sdl_y}, so row r covers (r, r + 1];
+     * this matches LWJGL2's {@code height - 1 - floor(sdl_y)} exactly.
+     */
+    private static int toIntY(float y) {
+        return (int) Math.ceil(y) - 1;
+    }
+
     private static void resetMouse() {
         dx = dy = dwheel = 0;
+        dx_f = dy_f = dwheel_f = 0;
+        poll_remainder_x = poll_remainder_y = 0;
+        event_remainder_x = event_remainder_y = 0;
         readBuffer.position(readBuffer.limit());
     }
 
@@ -273,7 +325,7 @@ public class Mouse {
         // set mouse buttons
         buttonCount = implementation.getButtonCount();
         buttons = BufferUtils.createByteBuffer(buttonCount);
-        coord_buffer = BufferUtils.createIntBuffer(3);
+        coord_buffer = BufferUtils.createFloatBuffer(5);
 //        if (currentCursor != null && implementation.getNativeCursorCapabilities() != 0)
 //            setNativeCursor(currentCursor);
         readBuffer = ByteBuffer.allocate(EVENT_SIZE * BUFFER_SIZE);
@@ -348,32 +400,61 @@ public class Mouse {
             if (!created) throw new IllegalStateException("Mouse must be created before you can poll it");
             implementation.pollMouse(coord_buffer, buttons);
 
-            /* If we're grabbed, poll returns mouse deltas, if not it returns absolute coordinates */
-            int poll_coord1 = coord_buffer.get(0);
-            int poll_coord2 = coord_buffer.get(1);
+            /* Poll returns the absolute position and the motion since the last poll */
+            float poll_x = coord_buffer.get(0);
+            float poll_y = coord_buffer.get(1);
+            float poll_dx = coord_buffer.get(2);
+            float poll_dy = coord_buffer.get(3);
             /* The wheel is always relative */
-            int poll_dwheel = coord_buffer.get(2);
+            float poll_dwheel = coord_buffer.get(4);
 
             if (isGrabbed()) {
-                dx += poll_coord1;
-                dy += poll_coord2;
-                x += poll_coord1;
-                y += poll_coord2;
-                absolute_x += poll_coord1;
-                absolute_y += poll_coord2;
+                /* Grabbed: report the motion; the position is virtual, moved by it */
+                dx_f += poll_dx;
+                dy_f += poll_dy;
+                x_f += poll_dx;
+                y_f += poll_dy;
+                absolute_x_f += poll_dx;
+                absolute_y_f += poll_dy;
+
+                poll_remainder_x += poll_dx;
+                poll_remainder_y += poll_dy;
+                int int_dx = (int) poll_remainder_x;
+                int int_dy = (int) poll_remainder_y;
+                poll_remainder_x -= int_dx;
+                poll_remainder_y -= int_dy;
+                dx += int_dx;
+                dy += int_dy;
+                x += int_dx;
+                y += int_dy;
+                absolute_x += int_dx;
+                absolute_y += int_dy;
             } else {
-                dx = poll_coord1 - absolute_x;
-                dy = poll_coord2 - absolute_y;
-                absolute_x = x = poll_coord1;
-                absolute_y = y = poll_coord2;
+                dx_f = poll_x - absolute_x_f;
+                dy_f = poll_y - absolute_y_f;
+                absolute_x_f = x_f = poll_x;
+                absolute_y_f = y_f = poll_y;
+
+                int int_x = toIntX(poll_x);
+                int int_y = toIntY(poll_y);
+                dx = int_x - absolute_x;
+                dy = int_y - absolute_y;
+                absolute_x = x = int_x;
+                absolute_y = y = int_y;
             }
 
             if(clipMouseCoordinatesToWindow) {
                 x = Math.min(Display.getWidth() - 1, Math.max(0, x));
                 y = Math.min(Display.getHeight() - 1, Math.max(0, y));
+                x_f = Math.min(Display.getWidth(), Math.max(0, x_f));
+                y_f = Math.min(Display.getHeight(), Math.max(0, y_f));
             }
 
-            dwheel += poll_dwheel;
+            dwheel_f += poll_dwheel;
+            poll_wheel_remainder += poll_dwheel;
+            int int_dwheel = (int) poll_wheel_remainder;
+            poll_wheel_remainder -= int_dwheel;
+            dwheel += int_dwheel;
             read();
 //        }
     }
@@ -443,28 +524,56 @@ public class Mouse {
             if (readBuffer.hasRemaining()) {
                 eventButton = readBuffer.get();
                 eventState = readBuffer.get() != 0;
+                float new_event_x = readBuffer.getFloat();
+                float new_event_y = readBuffer.getFloat();
+                float new_event_dx = readBuffer.getFloat();
+                float new_event_dy = readBuffer.getFloat();
                 if (isGrabbed()) {
-                    event_dx = readBuffer.getInt();
-                    event_dy = readBuffer.getInt();
+                    /* Grabbed: report the motion; the position is virtual, moved by it */
+                    event_dx_f = new_event_dx;
+                    event_dy_f = new_event_dy;
+                    event_x_f += new_event_dx;
+                    event_y_f += new_event_dy;
+                    last_event_raw_x_f = event_x_f;
+                    last_event_raw_y_f = event_y_f;
+
+                    event_remainder_x += new_event_dx;
+                    event_remainder_y += new_event_dy;
+                    event_dx = (int) event_remainder_x;
+                    event_dy = (int) event_remainder_y;
+                    event_remainder_x -= event_dx;
+                    event_remainder_y -= event_dy;
                     event_x += event_dx;
                     event_y += event_dy;
                     last_event_raw_x = event_x;
                     last_event_raw_y = event_y;
                 } else {
-                    int new_event_x = readBuffer.getInt();
-                    int new_event_y = readBuffer.getInt();
-                    event_dx = new_event_x - last_event_raw_x;
-                    event_dy = new_event_y - last_event_raw_y;
-                    event_x = new_event_x;
-                    event_y = new_event_y;
-                    last_event_raw_x = new_event_x;
-                    last_event_raw_y = new_event_y;
+                    event_dx_f = new_event_x - last_event_raw_x_f;
+                    event_dy_f = new_event_y - last_event_raw_y_f;
+                    event_x_f = new_event_x;
+                    event_y_f = new_event_y;
+                    last_event_raw_x_f = new_event_x;
+                    last_event_raw_y_f = new_event_y;
+
+                    int int_x = toIntX(new_event_x);
+                    int int_y = toIntY(new_event_y);
+                    event_dx = int_x - last_event_raw_x;
+                    event_dy = int_y - last_event_raw_y;
+                    event_x = int_x;
+                    event_y = int_y;
+                    last_event_raw_x = int_x;
+                    last_event_raw_y = int_y;
                 }
                 if(clipMouseCoordinatesToWindow) {
                     event_x = Math.min(Display.getWidth() - 1, Math.max(0, event_x));
                     event_y = Math.min(Display.getHeight() - 1, Math.max(0, event_y));
+                    event_x_f = Math.min(Display.getWidth(), Math.max(0, event_x_f));
+                    event_y_f = Math.min(Display.getHeight(), Math.max(0, event_y_f));
                 }
-                event_dwheel = readBuffer.getInt();
+                event_dwheel_f = readBuffer.getFloat();
+                event_wheel_remainder += event_dwheel_f;
+                event_dwheel = (int) event_wheel_remainder;
+                event_wheel_remainder -= event_dwheel;
                 event_nanos = readBuffer.getLong();
                 return true;
             } else
@@ -528,6 +637,34 @@ public class Mouse {
     }
 
     /**
+     * @return Current events delta x, with sub-pixel precision.
+     */
+    public static float getEventDXf() {
+        return event_dx_f;
+    }
+
+    /**
+     * @return Current events delta y, with sub-pixel precision.
+     */
+    public static float getEventDYf() {
+        return event_dy_f;
+    }
+
+    /**
+     * @return Current events absolute x, with sub-pixel precision: 0 is the window's left edge.
+     */
+    public static float getEventXf() {
+        return event_x_f;
+    }
+
+    /**
+     * @return Current events absolute y, with sub-pixel precision: 0 is the window's bottom edge.
+     */
+    public static float getEventYf() {
+        return event_y_f;
+    }
+
+    /**
      * @return Current events delta z
      */
     public static int getEventDWheel() {
@@ -537,11 +674,18 @@ public class Mouse {
     }
 
     /**
+     * @return Current events delta z, with fractions (trackpads scroll in fractions of a step).
+     */
+    public static float getEventDWheelf() {
+        return event_dwheel_f;
+    }
+
+    /**
      * Gets the time in nanoseconds of the current event.
      * Only useful for relative comparisons with other
-     * Mouse events, as the absolute time has no defined
-     * origin.
+     * Mouse events, as the absolute time has no defined origin.
      *
+     * @implNote This is the SDL timestamp of when OS received the input.
      * @return The time in nanoseconds of the current event
      */
     public static long getEventNanoseconds() {
@@ -597,6 +741,44 @@ public class Mouse {
     }
 
     /**
+     * Retrieves the absolute position with sub-pixel precision. It will be clamped to
+     * 0...width; 0 is the window's left edge.
+     *
+     * @return Absolute x axis position of mouse
+     */
+    public static float getXf() {
+        return x_f;
+    }
+
+    /**
+     * Retrieves the absolute position with sub-pixel precision. It will be clamped to
+     * 0...height; 0 is the window's bottom edge.
+     *
+     * @return Absolute y axis position of mouse
+     */
+    public static float getYf() {
+        return y_f;
+    }
+
+    /**
+     * @return Movement on the x axis since last time getDXf() was called, with sub-pixel precision.
+     */
+    public static float getDXf() {
+        float result = dx_f;
+        dx_f = 0;
+        return result;
+    }
+
+    /**
+     * @return Movement on the y axis since last time getDYf() was called, with sub-pixel precision.
+     */
+    public static float getDYf() {
+        float result = dy_f;
+        dy_f = 0;
+        return result;
+    }
+
+    /**
      * @return Movement of the wheel since last time getDWheel() was called
      */
     public static int getDWheel() {
@@ -605,6 +787,16 @@ public class Mouse {
             dwheel = 0;
             return result;
 //        }
+    }
+
+    /**
+     * @return Movement of the wheel since last time getDWheelf() was called, with fractions
+     * (trackpads scroll in fractions of a step).
+     */
+    public static float getDWheelf() {
+        float result = dwheel_f;
+        dwheel_f = 0;
+        return result;
     }
 
     /**
@@ -665,6 +857,10 @@ public class Mouse {
                 event_y = y;
                 last_event_raw_x = x;
                 last_event_raw_y = y;
+                event_x_f = x_f;
+                event_y_f = y_f;
+                last_event_raw_x_f = x_f;
+                last_event_raw_y_f = y_f;
                 resetMouse();
             }
 //        }

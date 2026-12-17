@@ -9,7 +9,7 @@ group = project.maven_group
 ext {
     lwjglModules = [
             "lwjgl",
-            "lwjgl-glfw",
+            "lwjgl-sdl",
             "lwjgl-opengl",
             "lwjgl-openal"
     ]
@@ -46,7 +46,7 @@ tasks.withType(JavaCompile).configureEach {
 java {
     withSourcesJar()
 
-    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_17
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {
@@ -69,5 +69,7 @@ publishing {
         // Notice: This block does NOT have the same function as the block in the top level.
         // The repositories here will be used for publishing your artifact,
         // not for retrieving dependencies.
+
+        mavenLocal()
     }
 }

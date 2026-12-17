@@ -1,7 +1,9 @@
 package com.github.zarzelcow.legacylwjgl3.implementation.input;
 
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
+import java.nio.FloatBuffer;
+
+import org.lwjgl.sdl.SDL_Event;
 
 /**
  * @author Zarzelcow
@@ -14,7 +16,11 @@ public interface MouseImplementation {
 
     void destroyMouse();
 
-    void pollMouse(IntBuffer coord_buffer, ByteBuffer buttons_buffer);
+    /**
+     * Fills {@code coord_buffer} with the cursor position (x, y), the motion since the last poll
+     * (dx, dy) and the wheel movement since the last poll, in LWJGL's float coordinates.
+     */
+    void pollMouse(FloatBuffer coord_buffer, ByteBuffer buttons_buffer);
 
     void readMouse(ByteBuffer readBuffer);
 
@@ -27,4 +33,7 @@ public interface MouseImplementation {
     int getButtonCount();
 
     boolean isInsideWindow();
+
+    /** Called by Display for every SDL event that is not a window event, while the mouse is created. */
+    void handleMouseEvent(SDL_Event event);
 }

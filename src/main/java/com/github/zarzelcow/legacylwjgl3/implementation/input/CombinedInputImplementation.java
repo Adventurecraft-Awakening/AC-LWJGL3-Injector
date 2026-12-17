@@ -1,9 +1,10 @@
 package com.github.zarzelcow.legacylwjgl3.implementation.input;
 
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
+import java.nio.FloatBuffer;
 
 import org.lwjgl.opengl.InputImplementation;
+import org.lwjgl.sdl.SDL_Event;
 
 /**
  * @author Zarzelcow
@@ -39,6 +40,26 @@ public class CombinedInputImplementation implements InputImplementation {
         keyboardImpl.readKeyboard(readBuffer);
     }
 
+    @Override
+    public void handleKeyboardEvent(SDL_Event event) {
+        keyboardImpl.handleKeyboardEvent(event);
+    }
+
+    @Override
+    public void setTextInputActive(boolean active) {
+        keyboardImpl.setTextInputActive(active);
+    }
+
+    @Override
+    public boolean isTextInputActive() {
+        return keyboardImpl.isTextInputActive();
+    }
+
+    @Override
+    public void setTextInputArea(int x, int y, int width, int height, int cursor) {
+        keyboardImpl.setTextInputArea(x, y, width, height, cursor);
+    }
+
     // ~~~~~ MOUSE ~~~~~
     
     @Override
@@ -57,7 +78,7 @@ public class CombinedInputImplementation implements InputImplementation {
     }
 
     @Override
-    public void pollMouse(IntBuffer coord_buffer, ByteBuffer buttons_buffer) {
+    public void pollMouse(FloatBuffer coord_buffer, ByteBuffer buttons_buffer) {
         mouseImpl.pollMouse(coord_buffer, buttons_buffer);
     }
 
@@ -89,5 +110,10 @@ public class CombinedInputImplementation implements InputImplementation {
     @Override
     public boolean isInsideWindow() {
         return mouseImpl.isInsideWindow();
+    }
+
+    @Override
+    public void handleMouseEvent(SDL_Event event) {
+        mouseImpl.handleMouseEvent(event);
     }
 }
