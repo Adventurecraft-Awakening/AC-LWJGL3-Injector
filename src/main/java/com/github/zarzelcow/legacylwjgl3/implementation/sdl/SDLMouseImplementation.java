@@ -1,6 +1,5 @@
 package com.github.zarzelcow.legacylwjgl3.implementation.sdl;
 
-import com.github.zarzelcow.legacylwjgl3.implementation.input.MouseImplementation;
 import org.lwjgl.LWJGLUtil;
 import org.lwjgl.SDLUtil;
 import org.lwjgl.input.Mouse;
@@ -21,7 +20,7 @@ import static org.lwjgl.sdl.SDLKeyboard.SDL_GetModState;
 import static org.lwjgl.sdl.SDLKeycode.SDL_KMOD_GUI;
 import static org.lwjgl.sdl.SDLMouse.*;
 
-public class SDLMouseImplementation implements MouseImplementation {
+public class SDLMouseImplementation {
     /**
      * The count the GLFW backend reported (GLFW_MOUSE_BUTTON_LAST + 1).
      */
@@ -81,7 +80,6 @@ public class SDLMouseImplementation implements MouseImplementation {
      */
     private long pending_start_timestamp;
 
-    @Override
     public void createMouse() {
         this.windowHandle = Display.getHandle();
 
@@ -93,14 +91,13 @@ public class SDLMouseImplementation implements MouseImplementation {
         }
     }
 
-    @Override
     public void destroyMouse() {
         // Nothing to unregister: Display stops routing events here once the mouse is destroyed.
         // Relative mode is kept, as the GLFW cursor mode was: Mouse.destroy() leaves
         // Mouse.isGrabbed() set, and Display reuses this window when it reconfigures.
     }
 
-    @Override
+    /** Called by Display for every SDL event that is not a window event, while the mouse is created. */
     public void handleMouseEvent(SDL_Event event) {
         switch (event.type()) {
             case SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP -> {
@@ -215,7 +212,10 @@ public class SDLMouseImplementation implements MouseImplementation {
         pending_dx = pending_dy = 0;
     }
 
-    @Override
+    /**
+     * Fills {@code coord_buffer} with the cursor position (x, y), the motion since the last poll
+     * (dx, dy) and the wheel movement since the last poll, in LWJGL's float coordinates.
+     */
     public void pollMouse(FloatBuffer coord_buffer, ByteBuffer buttons_buffer) {
         boolean pause = grabbed && (SDL_GetModState() & SDL_KMOD_GUI) != 0;
         if (pause != grab_paused) {
@@ -235,13 +235,11 @@ public class SDLMouseImplementation implements MouseImplementation {
             buttons_buffer.put(i, button_states[i]);
     }
 
-    @Override
     public void readMouse(ByteBuffer readBuffer) {
         flushMotion();
         event_queue.copyEvents(readBuffer);
     }
 
-    @Override
     public void setCursorPosition(int x, int y) {
         // The center of an LWJGL pixel (x,y) mapped back to the same integers.
         this.last_x = x + 0.5f;
@@ -251,7 +249,6 @@ public class SDLMouseImplementation implements MouseImplementation {
         SDL_WarpMouseInWindow(this.windowHandle, toSdlX(last_x), toSdlY(last_y));
     }
 
-    @Override
     public void grabMouse(boolean grab) {
         // Where relative mode is unsupported the cursor stays free, but motion events still
         // carry deltas, so grabbed mode keeps working; LWJGL2 never failed here.
@@ -262,23 +259,15 @@ public class SDLMouseImplementation implements MouseImplementation {
         this.reset();
     }
 
-    @Override
     public boolean hasWheel() {
         return true;
     }
 
-    @Override
     public int getButtonCount() {
         return BUTTON_COUNT;
     }
 
-    @Override
     public boolean isInsideWindow() {
         return SDL_GetMouseFocus() == this.windowHandle;
-    }
-
-    @Override
-    public int getNativeCursorCapabilities() {
-        return 0;
     }
 }

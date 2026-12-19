@@ -6,8 +6,8 @@ import java.util.HashSet;
 
 import javax.annotation.Nullable;
 
-import com.github.zarzelcow.legacylwjgl3.implementation.LWJGLImplementationUtils;
 import com.github.zarzelcow.legacylwjgl3.implementation.sdl.MacAppMenu;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLInput;
 import org.lwjgl.*;
 //import org.lwjgl.input.Controllers;
 import org.lwjgl.input.Keyboard;
@@ -437,7 +437,6 @@ public class Display {
      * taken off the queue, so types nobody handles cannot pile up in it.
      */
     private static void processEvents() {
-        InputImplementation input = LWJGLImplementationUtils.getOrCreateInputImplementation();
         int windowId = SDL_GetWindowID(windowHandle);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             SDL_Event event = SDL_Event.malloc(stack);
@@ -456,10 +455,10 @@ public class Display {
                     continue;
                 }
                 if (Keyboard.isCreated()) {
-                    input.handleKeyboardEvent(event);
+                    SDLInput.KEYBOARD.handleKeyboardEvent(event);
                 }
                 if (Mouse.isCreated()) {
-                    input.handleMouseEvent(event);
+                    SDLInput.MOUSE.handleMouseEvent(event);
                 }
             }
         }

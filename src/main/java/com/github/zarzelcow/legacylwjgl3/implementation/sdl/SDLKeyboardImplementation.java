@@ -1,6 +1,5 @@
 package com.github.zarzelcow.legacylwjgl3.implementation.sdl;
 
-import com.github.zarzelcow.legacylwjgl3.implementation.input.KeyboardImplementation;
 import org.lwjgl.SDLUtil;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -18,7 +17,7 @@ import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLKeyboard.*;
 import static org.lwjgl.sdl.SDLScancode.*;
 
-public class SDLKeyboardImplementation implements KeyboardImplementation {
+public class SDLKeyboardImplementation {
     private long windowHandle;
 
     /**
@@ -45,13 +44,11 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
 
     private final ByteBuffer tmp_event = ByteBuffer.allocate(Keyboard.EVENT_SIZE);
 
-    @Override
     public void createKeyboard() {
         this.windowHandle = Display.getHandle();
         this.text_input = false;
     }
 
-    @Override
     public void destroyKeyboard() {
         if (this.text_input) {
             SDLUtil.warnIfFailed(SDL_StopTextInput(this.windowHandle));
@@ -63,7 +60,6 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
      * SDL only sends SDL_EVENT_TEXT_INPUT (GLFW's char callback) while text input is on, and with
      * it on, holding a key brings up macOS's accent picker or an IME.
      */
-    @Override
     public void setTextInputActive(boolean active) {
         if (active == this.text_input) {
             return;
@@ -75,12 +71,14 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
         this.text_input = active;
     }
 
-    @Override
     public boolean isTextInputActive() {
         return this.text_input;
     }
 
-    @Override
+    /**
+     * Where text is being edited, for placing the IME's candidate window: a rectangle in LWJGL
+     * pixel coordinates (origin at the bottom left, y up), and the cursor's x offset in it.
+     */
     public void setTextInputArea(int x, int y, int width, int height, int cursor) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             SDL_Rect.Buffer rect = SDL_Rect.malloc(1, stack);
@@ -95,7 +93,7 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
         }
     }
 
-    @Override
+    /** Called by Display for every SDL event that is not a window event, while the keyboard is created. */
     public void handleKeyboardEvent(SDL_Event event) {
         switch (event.type()) {
             case SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP -> handleKeyEvent(event.key());
@@ -190,14 +188,12 @@ public class SDLKeyboardImplementation implements KeyboardImplementation {
         this.event_queue.putEvent(this.tmp_event);
     }
 
-    @Override
     public void pollKeyboard(ByteBuffer keyDownBuffer) {
         int old_position = keyDownBuffer.position();
         keyDownBuffer.put(this.key_down_buffer);
         keyDownBuffer.position(old_position);
     }
 
-    @Override
     public void readKeyboard(ByteBuffer readBuffer) {
         event_queue.copyEvents(readBuffer);
     }

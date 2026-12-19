@@ -34,9 +34,9 @@ package org.lwjgl.input;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.LWJGLException;
 import org.lwjgl.Sys;
-import com.github.zarzelcow.legacylwjgl3.implementation.LWJGLImplementationUtils;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLInput;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLKeyboardImplementation;
 import org.lwjgl.opengl.Display;
-import org.lwjgl.opengl.InputImplementation;
 
 import java.nio.ByteBuffer;
 import java.util.HashMap;
@@ -86,7 +86,7 @@ public class Keyboard {
     /** One time initialization */
     private static boolean initialized;
 
-    private static InputImplementation implementation;
+    private static SDLKeyboardImplementation implementation;
 
     /**
      * Keyboard cannot be constructed.
@@ -176,7 +176,7 @@ public class Keyboard {
      *
      * @throws LWJGLException if the keyboard could not be created for any reason
      */
-    private static void create(InputImplementation impl) throws LWJGLException {
+    private static void create(SDLKeyboardImplementation impl) throws LWJGLException {
         if (created)
             return;
         if (!initialized)
@@ -199,7 +199,7 @@ public class Keyboard {
 //        synchronized (OpenGLPackageAccess.global_lock) {
             if (!Display.isCreated()) throw new IllegalStateException("Display must be created.");
 
-            create(LWJGLImplementationUtils.getOrCreateInputImplementation());
+            create(SDLInput.KEYBOARD);
 //        }
     }
 

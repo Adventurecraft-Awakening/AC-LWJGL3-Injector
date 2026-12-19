@@ -39,9 +39,9 @@ import java.util.Map;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.LWJGLException;
 import org.lwjgl.Sys;
-import com.github.zarzelcow.legacylwjgl3.implementation.LWJGLImplementationUtils;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLInput;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLMouseImplementation;
 import org.lwjgl.opengl.Display;
-import org.lwjgl.opengl.InputImplementation;
 
 
 /**
@@ -174,7 +174,7 @@ public class Mouse {
 
     private static boolean		isGrabbed;
 
-    private static InputImplementation implementation;
+    private static SDLMouseImplementation implementation;
 
     /** Whether we need cursor animation emulation */
 //    private static final boolean emulateCursorAnimation = 	LWJGLUtil.getPlatform() == LWJGLUtil.PLATFORM_WINDOWS ||
@@ -302,17 +302,13 @@ public class Mouse {
         readBuffer.position(readBuffer.limit());
     }
 
-    static InputImplementation getImplementation() {
-        return implementation;
-    }
-
     /**
      * "Create" the mouse with the given custom implementation.	This is used
      * reflectively by AWTInputAdapter.
      *
      * @throws LWJGLException if the mouse could not be created for any reason
      */
-    private static void create(InputImplementation impl) throws LWJGLException {
+    private static void create(SDLMouseImplementation impl) throws LWJGLException {
         if (created)
             return;
         if (!initialized)
@@ -344,7 +340,7 @@ public class Mouse {
 //        synchronized (OpenGLPackageAccess.global_lock) {
             if (!Display.isCreated()) throw new IllegalStateException("Display must be created.");
 
-            create(LWJGLImplementationUtils.getOrCreateInputImplementation());
+            create(SDLInput.MOUSE);
 //        }
     }
 
