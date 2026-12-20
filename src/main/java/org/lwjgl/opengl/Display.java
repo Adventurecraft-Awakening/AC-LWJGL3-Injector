@@ -27,9 +27,11 @@ public class Display {
     /**
      * Gives the window a high-density framebuffer (Retina): sizes the game sees, from getWidth,
      * getHeight, display modes and Mouse, are then in pixels instead of points. LWJGL 2.9 had the
-     * same property, but reported points and left the scaling to the game.
+     * same property, but off by default, and reported points and left the scaling to the game.
+     * On unless {@code -Dorg.lwjgl.opengl.Display.enableHighDPI=false}.
      */
-    private static final boolean high_dpi = getPrivilegedBoolean("org.lwjgl.opengl.Display.enableHighDPI");
+    private static final boolean high_dpi =
+        !"false".equalsIgnoreCase(System.getProperty("org.lwjgl.opengl.Display.enableHighDPI"));
 
     /** Pixels per point of the window; 1 unless high_dpi. */
     private static float pixel_scale = 1;
@@ -667,9 +669,9 @@ public class Display {
     }
 
     /**
-     * Pixels per point of the window: 2 on a typical Retina display when
-     * {@code org.lwjgl.opengl.Display.enableHighDPI} is set, otherwise 1. getWidth, getHeight and
-     * Mouse positions are already in pixels; this is for converting to the OS's point units.
+     * Pixels per point of the window: 2 on a typical Retina display when high DPI is on (see
+     * {@code org.lwjgl.opengl.Display.enableHighDPI}), otherwise 1. getWidth, getHeight and Mouse
+     * positions are already in pixels; this is for converting to the OS's point units.
      */
     public static float getPixelScaleFactor() {
         return pixel_scale;
