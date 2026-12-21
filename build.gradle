@@ -1,5 +1,6 @@
 plugins {
     id "maven-publish"
+    id "ivy-publish"
     id "java"
 }
 
@@ -62,6 +63,29 @@ publishing {
         mavenJava(MavenPublication) {
             from components.java
         }
+
+        // Published as GitHub Release assets, read through an Ivy repository.
+        ivy(IvyPublication) {
+            organisation = project.group
+            module = base.archivesName.get()
+            revision = project.version
+            from components.java
+            // Write the versions that come from the LWJGL BOM into ivy.xml.
+            versionMapping {
+                usage("java-api") {
+                    fromResolutionOf("runtimeClasspath")
+                }
+                usage("java-runtime") {
+                    fromResolutionResult()
+                }
+            }
+            // Ivy has no platforms, and BOM fails to resolve as a plain dependency.
+            // versionMapping already wrote its versions into the other dependencies.
+            descriptor.withXml {
+                def deps = asNode().dependencies[0]
+                deps.dependency.findAll { it.@name == "lwjgl-bom" }.each { deps.remove(it) }
+            }
+        }
     }
 
     repositories {
@@ -71,5 +95,15 @@ publishing {
         // not for retrieving dependencies.
 
         mavenLocal()
+
+        // Laid out like the assets of a GitHub Release tagged with the version.
+        ivy {
+            name = "release"
+            url = layout.buildDirectory.dir("release")
+            patternLayout {
+                artifact "[revision]/[module]-[revision](-[classifier]).[ext]"
+                ivy "[revision]/ivy-[revision].xml"
+            }
+        }
     }
 }
