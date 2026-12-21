@@ -23,6 +23,8 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
+          # A tag like 0.3.0-rc1 is a pre-release, so it doesn't become "Latest".
+          prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: |
             build/release/${{ github.ref_name }}/ivy-${{ github.ref_name }}.xml
