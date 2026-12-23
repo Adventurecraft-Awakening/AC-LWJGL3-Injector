@@ -50,6 +50,9 @@ public class Display {
 
     private static int swap_interval = 0;
 
+    /** Whether the last swapBuffers() failed. */
+    private static boolean swap_failing = false;
+
     private static DisplayMode current_mode;
 
     private static int width = 0;
@@ -190,7 +193,12 @@ public class Display {
     }
 
     public static void swapBuffers() throws LWJGLException {
-        require(SDL_GL_SwapWindow(windowHandle));
+        // SwapBuffers can fail on Windows; LWJGL2 and GLFW ignored that and skipped the frame.
+        boolean swapped = SDL_GL_SwapWindow(windowHandle);
+        if (!swap_failing) {
+            warnIfFailed(swapped); // only the first of a run of failures, not one per frame
+        }
+        swap_failing = !swapped;
     }
 
     public static void create() throws LWJGLException {
