@@ -9,6 +9,7 @@ import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.sdl.SDL_KeyboardEvent;
 import org.lwjgl.sdl.SDL_Rect;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.Platform;
 
 import java.nio.ByteBuffer;
 
@@ -33,7 +34,7 @@ public class SDLKeyboardImplementation {
     private boolean last_key_repeated;
 
     /**
-     * In game (mouse grabbed), Cmd is held: the keyboard belongs to a system shortcut, as if the
+     * In game (mouse grabbed) on macOS, Cmd is held: the keyboard belongs to a system shortcut, as if the
      * window had lost focus. A screenshot overlay such as Cmd+Shift+4's takes the keyboard without
      * taking focus, and the window gets the keys' releases only once it closes. See handleKeyEvent.
      */
@@ -126,7 +127,8 @@ public class SDLKeyboardImplementation {
         int key = translateScancode(keyEvent.scancode());
         boolean down = keyEvent.down();
         long nanos = keyEvent.timestamp();
-        boolean command = key == Keyboard.KEY_LMETA || key == Keyboard.KEY_RMETA;
+        boolean command = Platform.get() == Platform.MACOSX
+            && (key == Keyboard.KEY_LMETA || key == Keyboard.KEY_RMETA);
         if (command && down && !this.system_shortcut && Mouse.isGrabbed()) {
             this.system_shortcut = true;
             releaseAllKeys(nanos);

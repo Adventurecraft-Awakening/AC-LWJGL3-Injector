@@ -9,6 +9,7 @@ import org.lwjgl.sdl.SDL_Event;
 import org.lwjgl.sdl.SDL_MouseButtonEvent;
 import org.lwjgl.sdl.SDL_MouseMotionEvent;
 import org.lwjgl.sdl.SDL_MouseWheelEvent;
+import org.lwjgl.system.Platform;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
@@ -37,9 +38,9 @@ public class SDLMouseImplementation {
     /** Whether the game has the mouse grabbed (Mouse.setGrabbed). */
     private boolean grabbed;
     /**
-     * Grabbed, but relative mode is off and motion is ignored while Cmd is held. On macOS relative
-     * mode freezes the cursor for every app, so the crosshair of Cmd+Shift+4 could not move: the
-     * overlay does not take focus, which is when SDL would end relative mode itself.
+     * Grabbed, but relative mode is off and motion is ignored while Cmd is held; only on macOS.
+     * There relative mode freezes the cursor for every app, so the crosshair of Cmd+Shift+4 could
+     * not move: the overlay does not take focus, which is when SDL would end relative mode itself.
      */
     private boolean grab_paused;
 
@@ -234,7 +235,8 @@ public class SDLMouseImplementation {
      * (dx, dy) and the wheel movement since the last poll, in LWJGL's float coordinates.
      */
     public void pollMouse(FloatBuffer coord_buffer, ByteBuffer buttons_buffer) {
-        boolean pause = grabbed && (SDL_GetModState() & SDL_KMOD_GUI) != 0;
+        boolean pause = grabbed && Platform.get() == Platform.MACOSX
+            && (SDL_GetModState() & SDL_KMOD_GUI) != 0;
         if (pause != grab_paused) {
             grab_paused = pause;
             LWJGLUtil.log(pause ? "Cmd held: mouse grab paused" : "Cmd released: mouse grab resumed");
