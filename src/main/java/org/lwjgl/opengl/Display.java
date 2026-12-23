@@ -328,12 +328,14 @@ public class Display {
                 }
             } else {
                 // Exclusive fullscreen at the mode closest to the requested one. SDL matches sizes
-                // in points, so high-density modes must be included: on a Retina display they are
-                // the ones that match in points.
+                // in points, and of two modes that match it picks the denser one, so those are left
+                // out for a low-density mode. Without high_dpi a mode's density is not known.
+                boolean include_high_density = !high_dpi || current_mode.getDensity() > 1;
                 try (MemoryStack stack = MemoryStack.stackPush()) {
                     SDL_DisplayMode closest = SDL_DisplayMode.calloc(stack);
                     require(SDL_GetClosestFullscreenDisplayMode(SDL_GetPrimaryDisplay(),
-                        current_mode.getPointWidth(), current_mode.getPointHeight(), current_mode.getFrequency(), true, closest));
+                        current_mode.getPointWidth(), current_mode.getPointHeight(), current_mode.getFrequency(),
+                        include_high_density, closest));
                     require(SDL_SetWindowFullscreenMode(windowHandle, closest));
                 }
             }

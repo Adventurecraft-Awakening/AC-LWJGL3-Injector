@@ -102,6 +102,10 @@ public final class DisplayMode {
         this.density = density;
     }
 
+    float getDensity() {
+        return density;
+    }
+
     /** Width in points, the unit SDL sizes windows in. */
     int getPointWidth() {
         return Math.round(width / density);
