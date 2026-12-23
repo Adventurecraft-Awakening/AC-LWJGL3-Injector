@@ -352,6 +352,19 @@ public class Display {
             warnIfFailed(SDL_SetWindowPosition(windowHandle, getWindowX(), getWindowY()));
         }
 
+        // set cached window icon if exists
+        if (cached_icons != null) {
+            setIcon(cached_icons);
+        } else {
+            setIcon(new ByteBuffer[]{LWJGLUtil.LWJGLIcon32x32, LWJGLUtil.LWJGLIcon16x16});
+        }
+
+        warnIfFailed(SDL_GL_SetSwapInterval(swap_interval), "interval " + swap_interval);
+
+        // SDL goes fullscreen only once the window is shown, so its size is not known before.
+        warnIfFailed(SDL_ShowWindow(windowHandle));
+        warnIfFailed(SDL_RaiseWindow(windowHandle));
+
         if (high_dpi) {
             // The mode's size in pixels is only a guess (a user-made mode is in points); ask SDL
             // once the window has its size. Later changes arrive as PIXEL_SIZE_CHANGED events.
@@ -363,18 +376,6 @@ public class Display {
 
         // create general callbacks
         initControls();
-
-        // set cached window icon if exists
-        if (cached_icons != null) {
-            setIcon(cached_icons);
-        } else {
-            setIcon(new ByteBuffer[]{LWJGLUtil.LWJGLIcon32x32, LWJGLUtil.LWJGLIcon16x16});
-        }
-
-        warnIfFailed(SDL_GL_SetSwapInterval(swap_interval), "interval " + swap_interval);
-
-        warnIfFailed(SDL_ShowWindow(windowHandle));
-        warnIfFailed(SDL_RaiseWindow(windowHandle));
 
         window_needs_recreate = false;
         applied_mode = current_mode;
