@@ -17,47 +17,48 @@ Thanks to gudenau for the original <https://github.com/gudenau/MC-LWJGL3>, a big
 Further changes are based on yet another fork: <https://github.com/Lassebq/legacy-lwjgl3>
 
 # Usage
+Needs Java 25 or newer.
 
 ## Dev Environments
-First head over to https://jitpack.io/#Adventurecraft-Awakening/AC-LWJGL3-Injector and select the latest version in commits
-
-then add this to your build.gradle replacing %VERSION% with the git commit version of your choosing:
+Pick a version from the [releases](https://github.com/Adventurecraft-Awakening/AC-LWJGL3-Injector/releases),
+then add this to your `build.gradle`, replacing `%VERSION%` with it. Versions before 0.3.0-rc1 are not available this way.
 ```groovy
-❯ build.gradle
-
 import org.gradle.internal.os.OperatingSystem
 
-project.ext.lwjglVersion = "3.3.2"
-
-switch (OperatingSystem.current()) {
-    case OperatingSystem.LINUX:
-        project.ext.lwjglNatives = "natives-linux"
-        break
-    case OperatingSystem.MAC_OS:
-        project.ext.lwjglNatives = "natives-macos"
-        break
-    case OperatingSystem.WINDOWS:
-        def osArch = System.getProperty("os.arch")
-        project.ext.lwjglNatives = osArch.contains("64")
-                ? "natives-windows${osArch.startsWith("aarch64") ? "-arm64" : ""}"
-                : "natives-windows-x86"
-        break
+def lwjglVersion = "3.4.3"
+def os = OperatingSystem.current()
+def lwjglNatives = "natives-" + (os.isWindows() ? "windows" : os.isMacOsX() ? "macos" : "linux")
+if (System.getProperty("os.arch") == "aarch64") {
+    lwjglNatives += "-arm64"
 }
 
 repositories {
-   maven { url 'https://jitpack.io' }
+    mavenCentral()
+
+    // The injector is published as GitHub release assets, laid out as an Ivy repository.
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = "https://github.com/Adventurecraft-Awakening/AC-LWJGL3-Injector/releases/download"
+                patternLayout {
+                    artifact "[revision]/[module]-[revision](-[classifier]).[ext]"
+                    ivy "[revision]/ivy-[revision].xml"
+                }
+                metadataSources { ivyDescriptor() }
+            }
+        }
+        filter { includeModule "com.github.Adventurecraft-Awakening", "AC-LWJGL3-Injector" }
+    }
 }
 
 dependencies {
+    // Brings in the LWJGL modules it uses; their natives depend on your platform.
     implementation "com.github.Adventurecraft-Awakening:AC-LWJGL3-Injector:%VERSION%"
-    implementation platform("org.lwjgl:lwjgl-bom:$lwjglVersion")
 
-    runtimeOnly "org.lwjgl:lwjgl::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-assimp::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-openal::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-opengl::$lwjglNatives"
-    runtimeOnly "org.lwjgl:lwjgl-stb::$lwjglNatives"
+    runtimeOnly "org.lwjgl:lwjgl:$lwjglVersion:$lwjglNatives"
+    runtimeOnly "org.lwjgl:lwjgl-sdl:$lwjglVersion:$lwjglNatives"
+    runtimeOnly "org.lwjgl:lwjgl-openal:$lwjglVersion:$lwjglNatives"
+    runtimeOnly "org.lwjgl:lwjgl-opengl:$lwjglVersion:$lwjglNatives"
 }
 
 configurations.all {
@@ -67,17 +68,9 @@ configurations.all {
 ```
 
 ## Clients
- Shaded builds are not currently published, so you will have to build them yourself.
+The jar attached to each release goes on the classpath in place of LWJGL2, next to the LWJGL 3 jars and natives listed
+above. It is not a mod, so it does not belong in the mods folder.
 
- TLDR: `./gradlew remapShadowJar` then add `build/libs/*-all-remapped.jar` to your mods, done
- <br>
- <br>
- <br>
-
- Longer version: in the directory containing the file `build.gradle` run the command `./gradlew remapShadowJar`
-
- this will create 2 new files in the folder `build/libs`, add the file ending with `-all-remapped.jar` to your list of mods and run the game
- 
 # Performance Increases?
 While increasing performance was not the main point you do very much do see a benefit from LWJGl3's quite substantial performance increase,
 resulting in a bump of about 20 fps (for me) even while having to emulate a lot of LWJGL2 code that got removed.
