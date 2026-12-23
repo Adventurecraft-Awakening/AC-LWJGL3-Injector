@@ -310,6 +310,14 @@ public class Display {
             if (current_mode.equals(desktop_mode)) {
                 // Desktop fullscreen: no mode switch, so the screen keeps its resolution and density.
                 require(SDL_SetWindowFullscreenMode(windowHandle, null));
+                // Without a mode, SDL fills the display the window is on. desktop_mode, which the
+                // game takes its size from, describes the primary one.
+                int primary = SDL_GetPrimaryDisplay();
+                if (SDL_GetDisplayForWindow(windowHandle) != primary) {
+                    int centered = SDL_WINDOWPOS_CENTERED_DISPLAY(primary);
+                    // Wayland does not let windows position themselves.
+                    warnIfFailed(SDL_SetWindowPosition(windowHandle, centered, centered));
+                }
             } else {
                 // Exclusive fullscreen at the mode closest to the requested one. SDL matches sizes
                 // in points, so high-density modes must be included: on a Retina display they are
