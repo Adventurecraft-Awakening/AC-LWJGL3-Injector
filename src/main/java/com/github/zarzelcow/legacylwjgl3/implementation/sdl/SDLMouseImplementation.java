@@ -104,6 +104,9 @@ public class SDLMouseImplementation {
                 SDL_MouseButtonEvent buttonEvent = event.button();
                 int button = translateButton(Byte.toUnsignedInt(buttonEvent.button()));
                 byte state = buttonEvent.down() ? (byte) 1 : (byte) 0;
+                if (state == 0 && button < button_states.length && button_states[button] == 0) {
+                    return; // releaseAllButtons already released it
+                }
                 // Motion before the click keeps the position it had.
                 flushMotion();
                 // Take the click's position from the click: on macOS, a click on a window
@@ -127,6 +130,19 @@ public class SDLMouseImplementation {
                 }
             }
             default -> {
+            }
+        }
+    }
+
+    /**
+     * Called by Display when the window loses focus. SDL then releases held keys but not mouse
+     * buttons, and in relative mode a button let go over another window is not reported.
+     */
+    public void releaseAllButtons(long nanos) {
+        for (int button = 0; button < button_states.length; button++) {
+            if (button_states[button] != 0) {
+                button_states[button] = 0;
+                putMouseEvent((byte) button, (byte) 0, 0, nanos);
             }
         }
     }

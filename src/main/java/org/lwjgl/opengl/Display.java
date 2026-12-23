@@ -489,6 +489,11 @@ public class Display {
                     resizeCallback(event.data1(), event.data2());
                 }
             }
+            case SDLEvents.SDL_EVENT_WINDOW_FOCUS_LOST -> {
+                if (Mouse.isCreated()) {
+                    SDLInput.MOUSE.releaseAllButtons(event.timestamp());
+                }
+            }
             case SDLEvents.SDL_EVENT_WINDOW_CLOSE_REQUESTED -> close_requested = true;
         }
     }
