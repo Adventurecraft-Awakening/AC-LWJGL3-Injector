@@ -18,7 +18,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       # Version comes from the tag, so that assets match Ivy layout (`tag/module-tag(-classifier).ext`).
-      - run: ./gradlew build publishIvyPublicationToReleaseRepository -Plib_version=${{ github.ref_name }}
+      - run: ./gradlew build publishIvyPublicationToReleaseRepository -Plib_version="$GITHUB_REF_NAME"
 
       - uses: softprops/action-gh-release@v3
         with:
