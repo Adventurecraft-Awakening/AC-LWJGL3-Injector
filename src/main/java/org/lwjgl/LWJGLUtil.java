@@ -246,6 +246,8 @@ public class LWJGLUtil {
 
     public static final boolean DEBUG = Boolean.getBoolean("org.lwjgl.util.Debug");
 
+    public static final System.Logger LOGGER = System.getLogger("LWJGL3-I");
+
     private LWJGLUtil() {}
 
 	private static ByteBuffer loadIcon(String data) {

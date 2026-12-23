@@ -34,14 +34,14 @@ package org.lwjgl.input;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.LWJGLException;
 import org.lwjgl.Sys;
-import org.lwjgl.glfw.GLFW;
-import com.github.zarzelcow.legacylwjgl3.implementation.LWJGLImplementationUtils;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLInput;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLKeyboardImplementation;
 import org.lwjgl.opengl.Display;
-import org.lwjgl.opengl.InputImplementation;
 
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A raw Keyboard interface. This can be used to poll the current state of the
@@ -58,7 +58,8 @@ public class Keyboard {
     /** Buffer size in events */
     private static final int BUFFER_SIZE = 50;
 
-    public static final int KEYBOARD_SIZE = GLFW.GLFW_KEY_LAST + 1;
+    /** One past the largest key code (KEY_MENU = 348; the codes follow GLFW_KEY_LAST + 1). */
+    public static final int KEYBOARD_SIZE = 349;
 
     /** Has the keyboard been created? */
     private static boolean created;
@@ -85,7 +86,7 @@ public class Keyboard {
     /** One time initialization */
     private static boolean initialized;
 
-    private static InputImplementation implementation;
+    private static SDLKeyboardImplementation implementation;
 
     /**
      * Keyboard cannot be constructed.
@@ -104,12 +105,78 @@ public class Keyboard {
     }
 
     /**
+     * How text input, which delivers character events, is switched on and off. While it is on,
+     * holding a key can bring up an IME or macOS's accent picker, so it should be off while keys
+     * are held for movement and on while text is typed.
+     */
+    public enum TextInputMode {
+        /** On while the mouse is not grabbed, off while it is. The default. */
+        AUTO,
+        /** Always on, for example while a text field has focus. */
+        ENABLED,
+        /** Always off: no character events. */
+        DISABLED
+    }
+
+    private static TextInputMode textInputMode = TextInputMode.AUTO;
+
+    /**
+     * Sets how text input is switched. This is not part of LWJGL2: there, character events
+     * were always delivered. Can be called before the keyboard is created.
+     *
+     * @param mode {@link TextInputMode#AUTO} unless the game knows better
+     */
+    public static void setTextInputMode(TextInputMode mode) {
+        textInputMode = Objects.requireNonNull(mode, "mode");
+        updateTextInput();
+    }
+
+    public static TextInputMode getTextInputMode() {
+        return textInputMode;
+    }
+
+    /**
+     * @return whether character events are currently delivered
+     */
+    public static boolean isTextInputActive() {
+        return created && implementation.isTextInputActive();
+    }
+
+    /**
+     * Tells the IME where text is being edited, so its candidate window appears next to it. This
+     * is not part of LWJGL2.
+     *
+     * @param x      left edge of the text field, in pixels from the window's left
+     * @param y      bottom edge of the text field, in pixels from the window's bottom
+     * @param width  width of the text field, in pixels
+     * @param height height of the text field, in pixels
+     * @param cursor offset of the text cursor from {@code x}, in pixels
+     */
+    public static void setTextInputArea(int x, int y, int width, int height, int cursor) {
+        if (!created) throw new IllegalStateException("Keyboard must be created before you can set the text input area");
+        implementation.setTextInputArea(x, y, width, height, cursor);
+    }
+
+    /** Applies {@link #textInputMode}; called whenever it, or the mouse grab, can have changed. */
+    private static void updateTextInput() {
+        if (!created) {
+            return;
+        }
+        boolean active = switch (textInputMode) {
+            case AUTO -> !Mouse.isGrabbed();
+            case ENABLED -> true;
+            case DISABLED -> false;
+        };
+        implementation.setTextInputActive(active);
+    }
+
+    /**
      * "Create" the keyboard with the given implementation. This is used
      * reflectively from AWTInputAdapter.
      *
      * @throws LWJGLException if the keyboard could not be created for any reason
      */
-    private static void create(InputImplementation impl) throws LWJGLException {
+    private static void create(SDLKeyboardImplementation impl) throws LWJGLException {
         if (created)
             return;
         if (!initialized)
@@ -119,6 +186,7 @@ public class Keyboard {
         created = true;
         readBuffer = ByteBuffer.allocate(EVENT_SIZE*BUFFER_SIZE);
         reset();
+        updateTextInput();
     }
 
     /**
@@ -131,7 +199,7 @@ public class Keyboard {
 //        synchronized (OpenGLPackageAccess.global_lock) {
             if (!Display.isCreated()) throw new IllegalStateException("Display must be created.");
 
-            create(LWJGLImplementationUtils.getOrCreateInputImplementation());
+            create(SDLInput.KEYBOARD);
 //        }
     }
 
@@ -189,6 +257,8 @@ public class Keyboard {
 //        synchronized (OpenGLPackageAccess.global_lock) {
             if (!created)
                 throw new IllegalStateException("Keyboard must be created before you can poll the device");
+            // AUTO follows the mouse grab, which the game changes between polls.
+            updateTextInput();
             implementation.pollKeyboard(keyDownBuffer);
             read();
 //        }
@@ -364,8 +434,9 @@ public class Keyboard {
     /**
      * Gets the time in nanoseconds of the current event.
      * Only useful for relative comparisons with other
-     * Keyboard events, as the absolute time has no defined
-     * origin.
+     * Keyboard events, as the absolute time has no defined origin.
+     *
+     * @implNote This is the SDL timestamp of when OS received the input.
      * @return The time in nanoseconds of the current event
      */
     public static long getEventNanoseconds() {

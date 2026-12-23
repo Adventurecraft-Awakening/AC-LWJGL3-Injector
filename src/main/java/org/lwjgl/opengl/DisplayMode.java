@@ -31,6 +31,11 @@
  */
 package org.lwjgl.opengl;
 
+import org.lwjgl.SDLException;
+import org.lwjgl.SDLUtil;
+import org.lwjgl.sdl.SDLPixels;
+import org.lwjgl.sdl.SDL_DisplayMode;
+
 /**
  *
  * This class encapsulates the properties for a given display mode.
@@ -44,10 +49,19 @@ package org.lwjgl.opengl;
 
 public final class DisplayMode {
 
-    /** properties of the display mode */
+    /**
+     * properties of the display mode
+     */
     private final int width, height, bpp, freq;
-    /** If true, this instance can be used for fullscreen modes */
+    /**
+     * If true, this instance can be used for fullscreen modes
+     */
     private final boolean fullscreen;
+    /**
+     * Pixels per point: SDL sizes windows in points, the game sees pixels. For a mode the game
+     * creates, the primary display's density. 1 when high-DPI is disabled.
+     */
+    private final float density;
 
     /**
      * Construct a display mode. DisplayModes constructed through the
@@ -55,27 +69,55 @@ public final class DisplayMode {
      * the Display in windowed mode. To get the available DisplayModes for
      * fullscreen modes, use Display.getAvailableDisplayModes().
      *
-     * @param width The Display width.
-     * @param height The Display height.
+     * @param width  The Display width in pixels, like Display.getWidth().
+     * @param height The Display height in pixels, like Display.getHeight().
      * @see Display
      */
     public DisplayMode(int width, int height) {
-        this(width, height, 0, 0, false);
+        this(width, height, 0, 0, false, Display.getDesktopDisplayMode().getDensity());
     }
 
     DisplayMode(int width, int height, int bpp, int freq) {
-        this(width, height, bpp, freq, true);
+        this(width, height, bpp, freq, true, 1);
     }
 
-    private DisplayMode(int width, int height, int bpp, int freq, boolean fullscreen) {
+    /**
+     * @param highDPI report the mode's size in pixels (its points times its pixel density)
+     */
+    DisplayMode(SDL_DisplayMode mode, boolean highDPI) throws SDLException {
+        var format = SDLUtil.throwIfNull(SDLPixels.SDL_GetPixelFormatDetails(mode.format()));
+        float density = highDPI ? mode.pixel_density() : 1;
+        // TODO: expose precise refresh rate, and more in general from SDL_DisplayMode
+        this(Math.round(mode.w() * density), Math.round(mode.h() * density),
+            format.bits_per_pixel(), Math.round(mode.refresh_rate()), true, density);
+    }
+
+    private DisplayMode(int width, int height, int bpp, int freq, boolean fullscreen, float density) {
         this.width = width;
         this.height = height;
         this.bpp = bpp;
         this.freq = freq;
         this.fullscreen = fullscreen;
+        this.density = density;
     }
 
-    /** True if this instance can be used for fullscreen modes */
+    float getDensity() {
+        return density;
+    }
+
+    /** Width in points, the unit SDL sizes windows in. */
+    int getPointWidth() {
+        return Math.round(width / density);
+    }
+
+    /** Height in points, the unit SDL sizes windows in. */
+    int getPointHeight() {
+        return Math.round(height / density);
+    }
+
+    /**
+     * True if this instance can be used for fullscreen modes
+     */
     public boolean isFullscreenCapable() {
         return fullscreen;
     }
@@ -102,15 +144,15 @@ public final class DisplayMode {
      * @see java.lang.Object#equals(Object)
      */
     public boolean equals(Object obj) {
-        if (obj == null || !(obj instanceof DisplayMode)) {
+        if (!(obj instanceof DisplayMode dm)) {
             return false;
         }
 
-        DisplayMode dm = (DisplayMode) obj;
         return dm.width == width
-                && dm.height == height
-                && dm.bpp == bpp
-                && dm.freq == freq;
+            && dm.height == height
+            && dm.bpp == bpp
+            && dm.freq == freq
+            && dm.density == density;
     }
 
     /**
@@ -119,7 +161,7 @@ public final class DisplayMode {
      * @see java.lang.Object#hashCode()
      */
     public int hashCode() {
-        return width ^ height ^ freq ^ bpp;
+        return width ^ height ^ freq ^ bpp ^ Float.hashCode(density);
     }
 
     /**
@@ -128,15 +170,14 @@ public final class DisplayMode {
      * @see java.lang.Object#toString()
      */
     public String toString() {
-        StringBuilder sb = new StringBuilder(32);
-        sb.append(width);
-        sb.append(" x ");
-        sb.append(height);
-        sb.append(" x ");
-        sb.append(bpp);
-        sb.append(" @");
-        sb.append(freq);
-        sb.append("Hz");
-        return sb.toString();
+        return width +
+            " x " +
+            height +
+            " x " +
+            bpp +
+            " @" +
+            freq +
+            "Hz" +
+            (density != 1 ? " (" + density + "x)" : "");
     }
 }

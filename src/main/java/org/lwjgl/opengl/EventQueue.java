@@ -31,23 +31,31 @@
  */
 package org.lwjgl.opengl;
 
-/**
- * A java implementation of a LWJGL compatible event queue.
- * @author elias_naur
- */
+import org.lwjgl.LWJGLUtil;
 
+import java.lang.System.Logger;
 import java.nio.ByteBuffer;
 
+/**
+ * A java implementation of a LWJGL compatible event queue.
+ *
+ * @author elias_naur
+ */
 public class EventQueue {
-    private static final int QUEUE_SIZE = 200;
+    private static final int QUEUE_SIZE = 256;
+
+    private final String name;
 
     private final int event_size;
 
     private final ByteBuffer queue;
 
-    public EventQueue(int event_size) {
+    private int dropped_events;
+
+    public EventQueue(String name, int event_size) {
+        this.name = name;
         this.event_size = event_size;
-        this.queue = ByteBuffer.allocate(QUEUE_SIZE*event_size);
+        this.queue = ByteBuffer.allocate(QUEUE_SIZE * event_size);
     }
 
     public synchronized void clearEvents() {
@@ -69,15 +77,24 @@ public class EventQueue {
 
     /**
      * Put an event into the queue.
+     *
      * @return true if the event fitted into the queue, false otherwise
      */
     public synchronized boolean putEvent(ByteBuffer event) {
-        if (event.remaining() != event_size)
-            throw new IllegalArgumentException("Internal error: event size " + event_size + " does not equal the given event size " + event.remaining());
+        if (event.remaining() != event_size) {
+            throw new IllegalArgumentException(
+                "Internal error: event size " + event_size + " does not equal the given event size " + event.remaining());
+        }
         if (queue.remaining() >= event.remaining()) {
             queue.put(event);
+            if (dropped_events > 0) {
+                LWJGLUtil.LOGGER.log(Logger.Level.WARNING,
+                    "{0} event queue dropped {1} events", name, dropped_events);
+                dropped_events = 0;
+            }
             return true;
-        } else
-            return false;
+        }
+        dropped_events++;
+        return false;
     }
 }
