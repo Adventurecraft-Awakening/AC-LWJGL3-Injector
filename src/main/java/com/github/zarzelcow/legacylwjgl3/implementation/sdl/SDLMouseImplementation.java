@@ -29,7 +29,7 @@ public class SDLMouseImplementation {
     /**
      * Longest span of motion merged into one event, using event timestamps.
      */
-    private static final long MAX_MERGE_NANOS = 50_000;
+    private static final long MAX_MERGE_NANOS = 500_000;
 
     private long windowHandle;
 
