@@ -33,7 +33,7 @@ public class Display {
     private static final boolean high_dpi =
         !"false".equalsIgnoreCase(System.getProperty("org.lwjgl.opengl.Display.enableHighDPI"));
 
-    /** Pixels per point of the window; 1 unless high_dpi. */
+    /** Pixels per point of the window, or of the primary display before there is one; 1 unless high_dpi. */
     private static float pixel_scale = 1;
 
     private static final DisplayMode desktop_mode;
@@ -99,6 +99,7 @@ public class Display {
             throw new RuntimeException(e);
         }
         current_mode = desktop_mode;
+        pixel_scale = desktop_mode.getDensity();
     }
 
     public static DisplayMode getDisplayMode() {
@@ -368,7 +369,7 @@ public class Display {
         warnIfFailed(SDL_RaiseWindow(windowHandle));
 
         if (high_dpi) {
-            // The mode's size in pixels is only a guess (a user-made mode is in points); ask SDL
+            // The mode's size in pixels is only a guess (fullscreen can leave out a notch); ask SDL
             // once the window has its size. Later changes arrive as PIXEL_SIZE_CHANGED events.
             if (!SDL_SyncWindow(windowHandle)) {
                 LWJGLUtil.LOGGER.log(System.Logger.Level.WARNING, "SDL_SyncWindow timed out");
@@ -695,7 +696,8 @@ public class Display {
     /**
      * Pixels per point of the window: 2 on a typical Retina display when high DPI is on (see
      * {@code org.lwjgl.opengl.Display.enableHighDPI}), otherwise 1. getWidth, getHeight and Mouse
-     * positions are already in pixels; this is for converting to the OS's point units.
+     * positions are already in pixels; this is for converting to the OS's point units, such as
+     * sizing the first window. Before the window exists, this is the primary display's scale.
      */
     public static float getPixelScaleFactor() {
         return pixel_scale;

@@ -58,9 +58,8 @@ public final class DisplayMode {
      */
     private final boolean fullscreen;
     /**
-     * Pixels per point: SDL sizes windows in points, the game sees pixels. 1 for modes the game
-     * creates, so their sizes are taken as points; the display's density for modes from SDL
-     * when high-DPI is enabled, so their sizes are in pixels.
+     * Pixels per point: SDL sizes windows in points, the game sees pixels. For a mode the game
+     * creates, the primary display's density. 1 when high-DPI is disabled.
      */
     private final float density;
 
@@ -70,12 +69,12 @@ public final class DisplayMode {
      * the Display in windowed mode. To get the available DisplayModes for
      * fullscreen modes, use Display.getAvailableDisplayModes().
      *
-     * @param width  The Display width.
-     * @param height The Display height.
+     * @param width  The Display width in pixels, like Display.getWidth().
+     * @param height The Display height in pixels, like Display.getHeight().
      * @see Display
      */
     public DisplayMode(int width, int height) {
-        this(width, height, 0, 0, false, 1);
+        this(width, height, 0, 0, false, Display.getDesktopDisplayMode().getDensity());
     }
 
     DisplayMode(int width, int height, int bpp, int freq) {
