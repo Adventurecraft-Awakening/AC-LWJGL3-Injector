@@ -16,6 +16,7 @@ import java.nio.FloatBuffer;
 import static com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLCoords.*;
 import static org.lwjgl.sdl.SDLEvents.*;
 import static org.lwjgl.sdl.SDLHints.*;
+import static org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyboardFocus;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_GetModState;
 import static org.lwjgl.sdl.SDLKeycode.SDL_KMOD_GUI;
 import static org.lwjgl.sdl.SDLMouse.*;
@@ -260,6 +261,10 @@ public class SDLMouseImplementation {
         // The center of an LWJGL pixel (x,y) mapped back to the same integers.
         this.last_x = x + 0.5f;
         this.last_y = y + 0.5f;
+        // Without focus the cursor is in use by another app. GLFW did not move it then either.
+        if (SDL_GetKeyboardFocus() != this.windowHandle) {
+            return;
+        }
         // In relative mode SDL only records the position, and moves the cursor there
         // when relative mode ends (Mouse.setGrabbed relies on that when ungrabbing).
         SDL_WarpMouseInWindow(this.windowHandle, toSdlX(last_x), toSdlY(last_y));
