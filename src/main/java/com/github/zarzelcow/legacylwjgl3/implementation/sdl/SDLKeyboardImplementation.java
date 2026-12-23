@@ -136,9 +136,12 @@ public class SDLKeyboardImplementation {
         if (down ? this.system_shortcut && !command : this.key_down_buffer[key] == 0) {
             return;
         }
+        // SDL still sees a key that Cmd released as down, so it comes back as a repeat, which the
+        // game may ignore. It needs a new press, as SDL sends after focus loss.
+        boolean repeat = keyEvent.repeat() && this.key_down_buffer[key] != 0;
         this.key_down_buffer[key] = down ? (byte) 1 : (byte) 0;
-        this.last_key_repeated = down && keyEvent.repeat();
-        putKeyboardEvent(key, this.key_down_buffer[key], 0, nanos, keyEvent.repeat());
+        this.last_key_repeated = down && repeat;
+        putKeyboardEvent(key, this.key_down_buffer[key], 0, nanos, repeat);
         if (command && !down && this.key_down_buffer[Keyboard.KEY_LMETA] == 0
             && this.key_down_buffer[Keyboard.KEY_RMETA] == 0) {
             this.system_shortcut = false;
