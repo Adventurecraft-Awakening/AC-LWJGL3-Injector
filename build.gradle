@@ -54,6 +54,9 @@ jar {
     from("LICENSE") {
         rename { "${it}_${base.archivesName.get()}" }
     }
+    from("LICENSES") {
+        into("LICENSES_${base.archivesName.get()}")
+    }
 }
 
 // For information on how to set up publishing,
