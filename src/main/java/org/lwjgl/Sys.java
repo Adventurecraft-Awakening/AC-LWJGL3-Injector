@@ -92,7 +92,7 @@ public class Sys {
         if (SDLMisc.SDL_OpenURL(url)) {
             return true;
         }
-        LWJGLUtil.LOGGER.log(System.Logger.Level.WARNING, "Failed to open URL '{0}': {1}", url, SDLError.SDL_GetError());
+        LWJGLUtil.LOGGER.log(System.Logger.Level.WARNING, "Failed to open URL ''{0}'': {1}", url, SDLError.SDL_GetError());
         return false;
     }
 
