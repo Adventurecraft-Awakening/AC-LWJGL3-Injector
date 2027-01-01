@@ -578,8 +578,12 @@ public class Display {
         return close_requested;
     }
 
+    /**
+     * Whether the window has keyboard focus, as in LWJGL 2. Minecraft opens its pause screen once this
+     * has been false for half a second.
+     */
     public static boolean isActive() {
-        return (SDL_GetWindowFlags(windowHandle) & SDL_WINDOW_MINIMIZED) == 0;
+        return (SDL_GetWindowFlags(windowHandle) & SDL_WINDOW_INPUT_FOCUS) != 0;
     }
 
     public static boolean isMaximized() {
