@@ -8,6 +8,7 @@ import javax.annotation.Nullable;
 
 import com.github.zarzelcow.legacylwjgl3.implementation.sdl.MacAppMenu;
 import com.github.zarzelcow.legacylwjgl3.implementation.sdl.SDLInput;
+import com.github.zarzelcow.legacylwjgl3.implementation.sdl.WglWindow;
 import org.lwjgl.*;
 //import org.lwjgl.input.Controllers;
 import org.lwjgl.input.Keyboard;
@@ -218,24 +219,19 @@ public class Display {
             flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
         }
 
-        setGLAttribute(SDL_GL_ALPHA_SIZE, pixelFormat.getAlphaBits());
-        setGLAttribute(SDL_GL_ACCUM_ALPHA_SIZE, pixelFormat.getAccumulationAlpha());
-
-        setGLAttribute(SDL_GL_DEPTH_SIZE, pixelFormat.getDepthBits());
-        setGLAttribute(SDL_GL_STENCIL_SIZE, pixelFormat.getStencilBits());
-
-        // SDL needs the multisample buffer enabled explicitly; GLFW only had a sample count.
-        setGLAttribute(SDL_GL_MULTISAMPLEBUFFERS, pixelFormat.getSamples() > 0 ? 1 : 0);
-        setGLAttribute(SDL_GL_MULTISAMPLESAMPLES, pixelFormat.getSamples());
-        setGLAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, pixelFormat.isSRGB() ? 1 : 0);
-        setGLAttribute(SDL_GL_STEREO, pixelFormat.isStereo() ? 1 : 0);
-
         // GLFW_REFRESH_RATE has no equivalent here: SDL takes the refresh rate from
         // fullscreen mode (SDL_SetWindowFullscreenMode), which belongs in createWindow().
 
-        windowHandle = SDL_CreateWindow(title, current_mode.getPointWidth(), current_mode.getPointHeight(), flags);
-        if (windowHandle == MemoryUtil.NULL) {
-            throw new LWJGLException("Display could not be created: " + SDL_GetError());
+        int pointWidth = current_mode.getPointWidth();
+        int pointHeight = current_mode.getPointHeight();
+        if (WglWindow.isSupported()) {
+            windowHandle = WglWindow.create(title, pointWidth, pointHeight, flags, pixelFormat);
+        } else {
+            setPixelFormatAttributes(pixelFormat);
+            windowHandle = SDL_CreateWindow(title, pointWidth, pointHeight, flags);
+            if (windowHandle == MemoryUtil.NULL) {
+                throw new LWJGLException("Display could not be created: " + SDL_GetError());
+            }
         }
 
         // Depending on the platform, the pixel format (depth bits, samples) is rejected here
@@ -261,6 +257,20 @@ public class Display {
             throw e;
         }
         GL.createCapabilities();
+    }
+
+    private static void setPixelFormatAttributes(PixelFormat pixelFormat) throws LWJGLException {
+        setGLAttribute(SDL_GL_ALPHA_SIZE, pixelFormat.getAlphaBits());
+        setGLAttribute(SDL_GL_ACCUM_ALPHA_SIZE, pixelFormat.getAccumulationAlpha());
+
+        setGLAttribute(SDL_GL_DEPTH_SIZE, pixelFormat.getDepthBits());
+        setGLAttribute(SDL_GL_STENCIL_SIZE, pixelFormat.getStencilBits());
+
+        // SDL needs the multisample buffer enabled explicitly; GLFW only had a sample count.
+        setGLAttribute(SDL_GL_MULTISAMPLEBUFFERS, pixelFormat.getSamples() > 0 ? 1 : 0);
+        setGLAttribute(SDL_GL_MULTISAMPLESAMPLES, pixelFormat.getSamples());
+        setGLAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, pixelFormat.isSRGB() ? 1 : 0);
+        setGLAttribute(SDL_GL_STEREO, pixelFormat.isStereo() ? 1 : 0);
     }
 
     private static void setGLAttribute(int attribute, int value) throws LWJGLException {
